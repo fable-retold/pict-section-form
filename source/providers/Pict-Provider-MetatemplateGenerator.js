@@ -337,6 +337,7 @@ class PictMetatemplateGenerator extends libPictProvider
 
 			tmpGroup.SectionTabularRowVirtualTemplateHash = `Pict-Form-Template-TabularRow-Virtual-${pView.options.Hash}-G${tmpGroup.GroupIndex}`;
 			tmpGroup.SectionTabularRowTemplateHash = `Pict-Form-Template-TabularRow-${pView.options.Hash}-G${tmpGroup.GroupIndex}`;
+			tmpGroup.SectionTabularDetailRowTemplateHash = `Pict-Form-Template-TabularDetailRow-${pView.options.Hash}-G${tmpGroup.GroupIndex}`;
 
 			tmpTemplate += this.getGroupLayoutProvider(pView, tmpGroup).generateGroupLayoutTemplate(pView, tmpGroup);
 		}

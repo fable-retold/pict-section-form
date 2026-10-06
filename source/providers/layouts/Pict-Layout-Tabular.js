@@ -533,6 +533,30 @@ class TabularLayout extends libPictSectionGroupLayout
 		}
 
 		// Pass 2: apply clustering (rowspan collapse for consecutive equal values).
+		//
+		// Clustering and DetailRow cannot both apply to the same group. A cluster's rowspan
+		// is counted in RECORDS, but a group with a detail row emits TWO <tr> per record, so
+		// a rowspan of N reaches only N/2 records and lands on detail rows instead: the
+		// clustered cell merges a record with its own note, and every continuation row's
+		// cells shift one column left of the header they belong under. No bake-time number
+		// fixes it -- with a Condition, how many detail rows fall inside a run is not known
+		// until the condition is evaluated per record.
+		//
+		// Dropping the merge keeps the grid correct and every value visible, which is the
+		// better failure. Warn so it is a decision the author can see rather than a silent
+		// downgrade.
+		if (pGroup._DetailRowConfig && pGroup.RowLabels.some((pLabel) => pLabel.Cluster))
+		{
+			if (!pGroup._DetailRowClusterWarned)
+			{
+				this.log.warn(`PICT Form [${pView.UUID}]::[${pView.Hash}] tabular group [${pGroup.Hash}] uses RowLabels Cluster together with DetailRow. Clustering is disabled for this group -- a cluster's rowspan is counted in records and a detail row makes two table rows per record, which would misalign every row after the first in a run.`);
+				pGroup._DetailRowClusterWarned = true;
+			}
+			// Assign before returning -- this function publishes through pGroup, not its
+			// return value, and the renderer reads RowLabelMetadata.
+			pGroup.RowLabelMetadata = tmpMetadata;
+			return;
+		}
 		for (let l = 0; l < pGroup.RowLabels.length; l++)
 		{
 			if (!pGroup.RowLabels[l].Cluster)
@@ -698,6 +722,97 @@ class TabularLayout extends libPictSectionGroupLayout
 				? (tmpConfig.HighlightClass || '')
 				: pDefaultHighlightClass,
 			HeaderLabel: (typeof tmpConfig.HeaderLabel === 'string') ? tmpConfig.HeaderLabel : ''
+		};
+	}
+
+	/**
+	 * Normalize a Group.DetailRow config value.
+	 *
+	 * A detail row is a SECOND `<tr>` emitted directly after a record's row, spanning
+	 * the full width of the table. It is how a tabular group shows something that does
+	 * not fit a cell -- a free-text note, a nested breakdown, a long status paragraph --
+	 * without inventing a column for it.
+	 *
+	 * Accepts an object `{ Template | TemplateHash, Condition, CSSClass, Enabled }`, and
+	 * returns null whenever a detail row should not be emitted, so the whole feature is
+	 * inert for every group that does not ask for it.
+	 *
+	 * - `Template` -- inline markup for the detail cell's contents. The row context is the
+	 *   MTVS wrapper, so the record itself is at `Record.Value` (e.g. `{~D:Record.Value.Notes~}`).
+	 * - `TemplateHash` -- the hash of an already-registered template, used instead of `Template`.
+	 *   `Template` wins when both are supplied.
+	 * - `Condition` -- an optional `{~TIfAbs:~}` comparison, `<address>^<operator>^<value>`,
+	 *   evaluated per row. Omit it to emit the detail row for every record.
+	 *
+	 *   Prefer `Record.Value.Notes^LNGT^0` for "render only when there is something to show".
+	 *   The obvious-looking `Record.Value.Notes^!=^` does NOT mean that: `!=` is JavaScript
+	 *   loose inequality, and both `undefined != ''` and `null != ''` are TRUE, so a record
+	 *   that never set the field gets an empty detail row. `LNGT` (length-greater-than) reads
+	 *   the length of a string or array and is false for everything else, which is the test
+	 *   that was actually intended.
+	 *
+	 *   `LNGT` against a null needs pict > 1.0.401. `typeof null === 'object'`, so older
+	 *   builds read `null.length` and threw; the caller caught it and rendered nothing, so
+	 *   the row was still correctly omitted -- but it logged an error for every null value
+	 *   on every render.
+	 *
+	 *   `Condition` may not contain a colon -- the template tag splits its own hash on `:`.
+	 *
+	 * - `CSSClass` -- class placed on the detail `<tr>`. Defaults to `pict-tabular-detail-row`.
+	 *   Pass an empty string for an unstyled row.
+	 *
+	 * @param {boolean|Object} pConfigValue
+	 * @returns {{Template: string, TemplateHash: string, Condition: string, CSSClass: string}|null}
+	 */
+	_normalizeDetailRowConfig(pConfigValue)
+	{
+		if (typeof pConfigValue !== 'object' || pConfigValue === null)
+		{
+			return null;
+		}
+		if (pConfigValue.Enabled === false)
+		{
+			return null;
+		}
+		let tmpTemplate = (typeof pConfigValue.Template === 'string') ? pConfigValue.Template : '';
+		let tmpTemplateHash = (typeof pConfigValue.TemplateHash === 'string') ? pConfigValue.TemplateHash : '';
+		// Without content there is no row to draw; an empty <tr><td></td></tr> per record is
+		// never what the author meant, so treat it as "not configured" rather than emitting it.
+		if (tmpTemplate.length < 1 && tmpTemplateHash.length < 1)
+		{
+			return null;
+		}
+		let tmpCondition = (typeof pConfigValue.Condition === 'string') ? pConfigValue.Condition.trim() : '';
+		if (tmpCondition.length > 0)
+		{
+			// A malformed condition would otherwise be evaluated by {~TIfAbs:~} as "no match"
+			// and the row would silently never appear. Refuse the whole detail row instead, so
+			// the author gets one loud warning rather than a table that quietly lost a feature.
+			if (tmpCondition.indexOf(':') > -1)
+			{
+				this.log.warn(`PICT Form tabular DetailRow Condition [${tmpCondition}] contains a colon, which the template tag uses as its own separator. The detail row will not be rendered.`);
+				return null;
+			}
+			// '~}' closes a template tag. A condition carrying one would terminate the
+			// {~TIfAbs:~} wrapper early, and everything after it would be emitted as literal
+			// markup once per record -- unconditionally, including for the records the
+			// condition excludes.
+			if (tmpCondition.indexOf('~}') > -1 || tmpCondition.indexOf('{~') > -1)
+			{
+				this.log.warn(`PICT Form tabular DetailRow Condition [${tmpCondition}] contains template tag delimiters. The detail row will not be rendered.`);
+				return null;
+			}
+			if (tmpCondition.split('^').length !== 3)
+			{
+				this.log.warn(`PICT Form tabular DetailRow Condition [${tmpCondition}] is not in <address>^<operator>^<value> form. The detail row will not be rendered.`);
+				return null;
+			}
+		}
+		return {
+			Template: tmpTemplate,
+			TemplateHash: tmpTemplateHash,
+			Condition: tmpCondition,
+			CSSClass: ('CSSClass' in pConfigValue) ? (pConfigValue.CSSClass || '') : 'pict-tabular-detail-row'
 		};
 	}
 
@@ -1697,6 +1812,10 @@ class TabularLayout extends libPictSectionGroupLayout
 		// auto-applies a highlight class.
 		pGroup._RowSelectionConfig = this._normalizeSelectionConfig(pGroup.RowSelection, `${pGroup.Hash}_RowSelection`, 'pict-tabular-row-highlight');
 		pGroup._ColumnSelectionConfig = this._normalizeSelectionConfig(pGroup.ColumnSelection, `${pGroup.Hash}_ColumnSelection`, 'pict-tabular-column-highlight');
+		// A full-width second <tr> per record. Normalized here (with the other group
+		// configs) but emitted at the very end of the virtual row template, after the
+		// record's own </tr> -- see below.
+		pGroup._DetailRowConfig = this._normalizeDetailRowConfig(pGroup.DetailRow);
 		let tmpRowSelectionEnabled = (pGroup._RowSelectionConfig != null);
 		let tmpColumnSelectionEnabled = (pGroup._ColumnSelectionConfig != null);
 		let tmpEditingLeft = (tmpEditingControlsPosition === 'left');
@@ -1917,6 +2036,35 @@ class TabularLayout extends libPictSectionGroupLayout
 			tmpTemplateSetVirtualRowTemplate += tmpMetatemplateGenerator.getMetatemplateTemplateReferenceRaw(pView, `-TabularTemplate-Row-ExtraPostfix`, `Record`);
 		}
 		tmpTemplateSetVirtualRowTemplate += tmpMetatemplateGenerator.getMetatemplateTemplateReference(pView, `-TabularTemplate-Row-Postfix`, `getGroup("${pGroup.GroupIndex}")`);
+
+		// The detail row: a second <tr> spanning every column, emitted after the record's
+		// own row closes. The colspan is computed here rather than configured because only
+		// this function knows the real width -- leading cells (row-select, row labels, left
+		// controls), the data columns actually rendered (TabularHidden and chooser-hidden
+		// columns are skipped above), and the right-side editing-controls cell. Getting it
+		// from config would go stale the moment a column was hidden.
+		if (pGroup._DetailRowConfig)
+		{
+			let tmpDetailColumnSpan = tmpLeadingColumnCount + tmpDataColumnCount + (tmpEditingRight ? 1 : 0);
+			let tmpDetailContent = (pGroup._DetailRowConfig.Template.length > 0)
+				? pGroup._DetailRowConfig.Template
+				: `{~T:${pGroup._DetailRowConfig.TemplateHash}:Record~}`;
+			let tmpDetailClass = (pGroup._DetailRowConfig.CSSClass.length > 0)
+				? ` class="${pGroup._DetailRowConfig.CSSClass}"`
+				: '';
+			// NOT data-tabular-row-index: every row-targeting selector in this layout and in
+			// DynamicFormSolverBehaviors (row colouring, selection highlight) keys off that
+			// attribute, and a detail row is not a record row. Sharing the index made
+			// colorTabularRow paint the detail cell -- and anything nested inside the author's
+			// own markup -- with !important. data-tabular-detail-for carries the pairing instead.
+			let tmpDetailRowTemplate = `<tr${tmpDetailClass} data-tabular-detail-row="1" data-tabular-detail-for="{~D:Record.Key~}" data-tabular-group-index="{~D:Record.Group~}"><td colspan="${tmpDetailColumnSpan}">${tmpDetailContent}</td></tr>`;
+			this.pict.TemplateProvider.addTemplate(pGroup.SectionTabularDetailRowTemplateHash, tmpDetailRowTemplate);
+			// With no Condition the row is unconditional; otherwise {~TIfAbs:~} evaluates the
+			// comparison per record and renders nothing when it fails.
+			tmpTemplateSetVirtualRowTemplate += (pGroup._DetailRowConfig.Condition.length > 0)
+				? `\n{~TIfAbs:${pGroup.SectionTabularDetailRowTemplateHash}:Record:${pGroup._DetailRowConfig.Condition}~}`
+				: `\n{~T:${pGroup.SectionTabularDetailRowTemplateHash}:Record~}`;
+		}
 
 		// This is a custom template expression
 		tmpTemplate += `\n\n{~MTVS:${pGroup.SectionTabularRowVirtualTemplateHash}:${pGroup.GroupIndex}:${pView.getMarshalDestinationAddress()}.${pGroup.RecordSetAddress}~}\n`;
