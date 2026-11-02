@@ -1,6 +1,6 @@
 {
     "name": "pict-section-form",
-    "version": "1.4.3",
+    "version": "1.4.4",
     "description": "Pict dynamic forms",
     "main": "source/Pict-Section-Form.js",
     "directories": {

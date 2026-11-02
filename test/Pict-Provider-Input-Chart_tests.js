@@ -810,6 +810,24 @@ suite('Pict-Provider-Input-Chart', () =>
 			Expect(tmpLabels.map((pLabel) => pLabel.Text)).to.deep.equal([ '20' ]);
 		});
 
+		test('ValueLabels on a Raw dataset is honoured, under All and under OptIn', () =>
+		{
+			const tmpPict = new libPict();
+			const tmpProvider = new libChartInput(tmpPict, {});
+			tmpPict.providers.DynamicSolver = { runSolver: () => [ 10 ] };
+			const tmpConfiguration = tmpProvider.getInputChartConfiguration({ }, {
+				Name: 'C', Hash: 'C', DataType: 'Object',
+				Macro: { RawHTMLID: 'C', InputFullProperties: '', InputChangeHandler: '', ControlAttr: '' },
+				PictForm: { InputType: 'Chart', ChartType: 'line',
+					ChartDatasetsRaw: [ { label: 'Target', data: [ 20 ], ValueLabels: false }, { label: 'Goal', data: [ 30 ], ValueLabels: true } ],
+					ChartDatasetsSolvers: [ { Label: 'Sold', DataSolver: 'x' } ] },
+			}, {});
+			const tmpChart = drawnChart(tmpConfiguration.data.datasets);
+			const fTexts = (pValueLabels) => tmpProvider._collectChartValueLabels(tmpChart, labelConfiguration(pValueLabels), measure).map((pLabel) => pLabel.Text);
+			Expect(fTexts(true)).to.deep.equal([ '30', '10' ]);
+			Expect(fTexts({ Datasets: 'OptIn' })).to.deep.equal([ '30' ]);
+		});
+
 		test('Color: Dataset draws each label in its series colour', () =>
 		{
 			const tmpChart = drawnChart([ { data: [ 10 ], borderColor: '#E03131' } ]);

@@ -464,7 +464,9 @@ class CustomInputHandler extends libPictSectionInputExtension
 			{
 				continue;
 			}
-			const tmpIncluded = (tmpDataset.pictValueLabels === true) || (tmpAllDatasets && (tmpDataset.pictValueLabels !== false));
+			// Raw and Address datasets reach Chart.js as written, so they carry the flag as ValueLabels
+			const tmpFlag = (typeof (tmpDataset.pictValueLabels) === 'boolean') ? tmpDataset.pictValueLabels : tmpDataset.ValueLabels;
+			const tmpIncluded = (tmpFlag === true) || (tmpAllDatasets && (tmpFlag !== false));
 			if (!tmpIncluded)
 			{
 				continue;

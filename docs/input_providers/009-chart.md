@@ -109,6 +109,8 @@ Raw -> Address (overrides) -> Solver (merges) -> Final Configuration
 
 `ValueLabels` turns one dataset's point value labels off (or on, under
 `"Datasets": "OptIn"`); see [Point Value Labels](#point-value-labels).
+A dataset in `ChartDatasetsRaw` or at `ChartDatasetsAddress` takes the same
+`ValueLabels` key, alongside its Chart.js properties.
 
 ### Point Value Labels
 
