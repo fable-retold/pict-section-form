@@ -294,9 +294,13 @@ suite('PictSectionForm Tabular DetailRow', () =>
 			}, fDone);
 		});
 
-		test('a Condition carrying a template tag opener is refused outright', (fDone) =>
+		test('a Condition carrying a jellyfish opener is refused outright', (fDone) =>
 		{
-			let tmpConfig = { Template: NOTES_TEMPLATE, Condition: 'Record.Value.Notes^==^{~D:AppData.X~}' };
+			// Deliberately colon-free and without a '~}', so this exercises the '{~' half of the
+			// jellyfish guard alone -- the obvious `{~D:AppData.X~}` would be caught by the colon
+			// check, and `{~x~}` by the '~}' half, so either would still pass with the '{~' check
+			// deleted.
+			let tmpConfig = { Template: NOTES_TEMPLATE, Condition: 'Record.Value.Notes^==^{~x' };
 			bootstrap(makeApplication(groupWithDetailRow(tmpConfig)), (_Pict) =>
 			{
 				Expect(group(_Pict)._DetailRowConfig).to.equal(null);

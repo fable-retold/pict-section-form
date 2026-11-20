@@ -751,12 +751,14 @@ class TabularLayout extends libPictSectionGroupLayout
 	 *   the length of a string or array and is false for everything else, which is the test
 	 *   that was actually intended.
 	 *
-	 *   `LNGT` against a null needs pict > 1.0.401. `typeof null === 'object'`, so older
+	 *   `LNGT` against a null needs pict >= 1.0.403. `typeof null === 'object'`, so older
 	 *   builds read `null.length` and threw; the caller caught it and rendered nothing, so
 	 *   the row was still correctly omitted -- but it logged an error for every null value
 	 *   on every render.
 	 *
-	 *   `Condition` may not contain a colon -- the template tag splits its own hash on `:`.
+	 *   `Condition` is the inside of a jellyfish tag, so it may not contain one itself, nor a
+	 *   colon: `{~` and `~}` would open and close the wrapper early, and `TIfAbs` splits its
+	 *   own hash on `:`. Both are refused with a warning rather than silently mis-parsed.
 	 *
 	 * - `CSSClass` -- class placed on the detail `<tr>`. Defaults to `pict-tabular-detail-row`.
 	 *   Pass an empty string for an unstyled row.
