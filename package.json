@@ -3,6 +3,10 @@
     "version": "1.4.4",
     "description": "Pict dynamic forms",
     "main": "source/Pict-Section-Form.js",
+    "files": [
+        "source",
+        "types"
+    ],
     "directories": {
         "test": "test"
     },
