@@ -51,6 +51,10 @@ class PictDynamicFormsSolverBehaviors extends libPictProvider
 		/** @type {Record<string, boolean>} */
 		this.groupVisibilityState = {};
 
+		// The row a record set solver is evaluating right now, so a solver function can work per row.
+		/** @type {Record<string, any>|null} */
+		this.activeRecordSetRecord = null;
+
 		// Same story for every solver that decorates the DOM -- highlight classes and inline background
 		// colors all land on markup the section template regenerates. Keyed by what the decoration
 		// targets so re-applying one overwrites rather than accumulating.
@@ -1295,7 +1299,8 @@ class PictDynamicFormsSolverBehaviors extends libPictProvider
 	 * @returns {any} The value at the hash, or undefined if not found.
 	 */
 	/**
-	 * The region summary of a Visualization input; see Pict-Input-Visualization getRegionSummary.
+	 * The region summary of a Visualization input; see Pict-Input-Visualization getRegionSummary. Called
+	 * from a record set solver, it evaluates the drawing for the row being solved.
 	 *
 	 * @param {string} pInputHash - The Visualization input's hash.
 	 * @returns {Record<string, any>|undefined} The summary.
@@ -1308,7 +1313,7 @@ class PictDynamicFormsSolverBehaviors extends libPictProvider
 			this.log.warn('getVisualizationRegions: the Visualization input provider is not registered.');
 			return undefined;
 		}
-		const tmpSummary = tmpProvider.getRegionSummary(pInputHash);
+		const tmpSummary = tmpProvider.getRegionSummary(pInputHash, this.activeRecordSetRecord);
 		return tmpSummary ? tmpSummary : undefined;
 	}
 

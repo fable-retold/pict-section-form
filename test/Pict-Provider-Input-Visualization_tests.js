@@ -670,16 +670,100 @@ suite('Visualization input type', () =>
 			Expect(tmpProvider.buildSizeStyle({ Height: 420 }, tmpTall)).to.equal(' style="max-height:420px;max-width:227.5px;"');
 			Expect(tmpProvider.buildSizeStyle({ Height: '50vh', MinWidth: '30em' }, { X: 0, Y: 0, Width: 1000, Height: 500 })).to.equal(' style="max-height:50vh;max-width:calc(50vh * 2);min-width:30em;"');
 			Expect(tmpProvider.buildSizeStyle({ Height: '10px;background:url(x)', MinWidth: '50%' }, tmpTall)).to.equal('', 'anything but a plain length is ignored');
+			Expect(tmpProvider.buildSizeStyle({ PrintHeight: '3in' }, { X: 0, Y: 0, Width: 400, Height: 300 })).to.equal(' style="--pict-viz-print-height:3in;--pict-viz-print-width:calc(3in * 1.3333);"');
 		});
 
-		test('tabular rows are refused with one logged error, not a throw', () =>
+		test('in a record set, each row gets its own drawing that reads and writes its own row', () =>
 		{
-			let { Provider: tmpProvider } = setup([]);
-			let tmpErrors = [];
-			tmpProvider.log = { error: (pMessage) => tmpErrors.push(pMessage), warn: () => {} };
-			Expect(() => tmpProvider.onInputInitializeTabular(null, null, buildInput('Viz', {}), '', '', 0, '')).to.not.throw();
-			tmpProvider.onInputInitializeTabular(null, null, buildInput('Viz', {}), '', '', 1, '');
-			Expect(tmpErrors).to.have.length(1);
+			document.body.innerHTML = [ 0, 1 ].map((pRow) => `<div id="DISPLAY-FOR-TABULAR-Viz-input-${pRow}" class="pict-viz" data-pict-viz-mode="interactive"></div>`).join('');
+			let tmpPict = new libPict();
+			tmpPict.LogNoisiness = 0;
+			tmpPict.addProvider('Pict-Input-Visualization', libVisualization.default_configuration, libVisualization);
+			let tmpProvider = tmpPict.providers['Pict-Input-Visualization'];
+			tmpPict.AppData.Parts = [ { Load: 50, Spot: { X: 10, Y: 10 } }, { Load: 95, Spot: { X: 20, Y: 20 } } ];
+			let tmpSelected = [];
+			let tmpView =
+			{
+				getMarshalDestinationObject: () => tmpPict.AppData,
+				getTabularRecordData: (pGroupIndex, pRowIndex) => tmpPict.AppData.Parts[pRowIndex],
+				setDataTabularByHash: (pGroupIndex, pHash, pRowIndex, pValue) => tmpSelected.push([ pRowIndex, pValue ])
+			};
+			let tmpInput = buildInput('Viz',
+				{
+					ViewBox: '0 0 100 100',
+					Geometry: { Spot: { Point: [ 'Spot.X', 'Spot.Y' ], Round: 0 } },
+					Regions: { Keys: { L: { Address: 'Load', Max: 80 } }, Editor: true },
+					Layers: [ { Type: 'SVG', Markup: '<g data-region="L"><rect/></g>' }, { Template: '<circle id="spot" cx="{~D:Record.Geometry.Spot.X~}" data-load="{~D:Record.Data.Load~}" data-row="{~D:Record.Row~}"/><circle id="pick" data-pict-viz-select="P{~D:Record.Row~}"/>' } ]
+				});
+			tmpInput.PictForm.GroupIndex = 3;
+			tmpProvider.onInputInitializeTabular(tmpView, { GroupIndex: 3 }, tmpInput, '', '', 0, '');
+			tmpProvider.onInputInitializeTabular(tmpView, { GroupIndex: 3 }, tmpInput, '', '', 1, '');
+			let tmpRow = (pRow) => document.getElementById(`DISPLAY-FOR-TABULAR-Viz-input-${pRow}`);
+			Expect(Object.keys(tmpProvider.instances).sort()).to.deep.equal([ 'Viz#0', 'Viz#1' ]);
+			Expect(tmpRow(0).querySelector('#spot').getAttribute('data-load')).to.equal('50');
+			Expect(tmpRow(1).querySelector('#spot').getAttribute('data-row')).to.equal('1');
+			Expect(tmpRow(0).querySelector('[data-region="L"]').getAttribute('class')).to.include('pict-viz-status-pass');
+			Expect(tmpRow(1).querySelector('[data-region="L"]').getAttribute('class')).to.include('pict-viz-status-fail');
+			Expect(tmpRow(1).querySelector('[data-pict-viz-editor="L"]').getAttribute('onchange')).to.include("'Viz#1'");
+
+			tmpProvider.assignFromViewPoint('Viz#1', 'Spot', null, { X: 61.2, Y: 40 });
+			Expect(tmpPict.AppData.Parts[1].Spot).to.deep.equal({ X: 61, Y: 40 });
+			Expect(tmpPict.AppData.Parts[0].Spot).to.deep.equal({ X: 10, Y: 10 }, 'the other row is untouched');
+			tmpProvider.editKey('Viz#0', 'L', '81');
+			Expect(tmpPict.AppData.Parts[0].Load).to.equal(81);
+			tmpProvider.onClick({ target: tmpRow(1).querySelector('#pick') }, 'Viz#1');
+			Expect(tmpSelected).to.deep.equal([ [ 1, 'P1' ] ], 'selection writes the row value');
+		});
+
+		test('Root nests every form-relative address, in a form or in a row', () =>
+		{
+			let { Pict: tmpPict, Provider: tmpProvider } = setup([ 'Viz' ]);
+			tmpPict.AppData.Thing = { Parts: { A: 3 } };
+			tmpProvider.onInputInitialize({ getMarshalDestinationObject: () => tmpPict.AppData }, null, null, buildInput('Viz',
+				{
+					Root: 'Thing',
+					Regions: { Keys: { A: { Address: 'Parts.A', Max: 2 } }, Editor: true },
+					Layers: [ { Template: '<text id="t">{~D:Record.Data.Parts.A~}/{~D:Record.Form.Thing.Parts.A~}</text>' } ]
+				}), '', '', '');
+			Expect(slot('Viz').querySelector('#t').textContent).to.equal('3/3');
+			Expect(slot('Viz').querySelector('[data-pict-viz-key="A"]').getAttribute('class')).to.include('pict-viz-status-fail');
+			tmpProvider.editKey('Viz', 'A', '1');
+			Expect(tmpPict.AppData.Thing.Parts.A).to.equal(1);
+			let tmpScope = tmpProvider.buildScope(null, buildInput('X', { Root: 'Inner' }), { Inner: { V: 7 } });
+			Expect(tmpProvider.resolveValue(tmpScope, 'V')).to.equal(7);
+			Expect(tmpProvider.resolveValue(tmpScope, 'AppData.Thing.Parts.A')).to.equal(1, 'absolute addresses ignore the scope');
+		});
+
+		test('an injected copy salts a Root, and leaves the addresses under it alone', () =>
+		{
+			const libMetacontroller = require('../source/views/Pict-View-Form-Metacontroller.js');
+			const libBehaviors = require('../source/providers/Pict-Provider-DynamicFormSolverBehaviors.js');
+			let tmpPict = new libPict({ Product: 'RootSalt', LogStreams: [ { streamtype: 'console', level: 'fatal' } ] });
+			tmpPict.addProvider('DynamicFormSolverBehaviors', {}, libBehaviors);
+			tmpPict.providers.DynamicFormSolverBehaviors.injectBehaviors(tmpPict.instantiateServiceProviderIfNotExists('ExpressionParser'));
+			tmpPict.providers.DataBroker.marshalDestination = 'AppData.Form';
+			let tmpMetacontroller = Object.create(libMetacontroller.prototype);
+			Object.assign(tmpMetacontroller, { pict: tmpPict, fable: tmpPict, log: tmpPict.log, options: {} });
+			let tmpManifest =
+			{
+				Scope: 'Rooted',
+				Sections: [ { Hash: 'S', Groups: [ { Hash: 'G' } ] } ],
+				Descriptors:
+				{
+					'Part.Load': { Hash: 'PartLoad', DataType: 'Number', PictForm: { Section: 'S', Group: 'G' } },
+					'Part.Drawing': { Hash: 'PartDrawing', DataType: 'String', PictForm: { Section: 'S', Group: 'G', InputType: 'Visualization', Visualization:
+						{
+							Root: 'Part',
+							Regions: { Keys: { L: { Address: 'Load', Max: 5 } } },
+							Layers: [ { VisibleWhen: 'Load', Template: '{~D:Record.Data.Load~} {~D:Record.Form.Part.Load~}' } ]
+						} } }
+				}
+			};
+			let tmpVisualization = Object.values(tmpMetacontroller.createDistinctManifest(tmpManifest, 'salt').Descriptors).find((pDescriptor) => pDescriptor.OriginalHash === 'PartDrawing').PictForm.Visualization;
+			Expect(tmpVisualization.Root).to.equal('salt.Part');
+			Expect(tmpVisualization.Regions.Keys.L.Address).to.equal('Load');
+			Expect(tmpVisualization.Layers[0].VisibleWhen).to.equal('Load');
+			Expect(tmpVisualization.Layers[0].Template).to.equal('{~D:Record.Data.Load~} {~D:Record.Form.salt.Part.Load~}');
 		});
 
 		test('isTruthy reads solver flags the way people mean them', () =>
@@ -773,6 +857,13 @@ suite('Visualization input type', () =>
 				Expect(tmpData.Floor.Check.Result).to.equal('Fail', 'visualizationregions() stores the drawing verdict');
 				Expect(tmpData.Floor.Check.Failed).to.equal('MYS');
 				Expect(tmpData.Floor.Check.Desired).to.equal(2);
+				// Book displays: a record set with one drawing per display, verdicts from row solvers.
+				Expect(tmpData.Displays.map((pDisplay) => pDisplay.Result)).to.deep.equal([ 'Pass', 'Fail' ]);
+				Expect(tmpData.Displays[1].Check.Failed).to.equal('Eye');
+				Expect(tmpData.Displays[1].Check.Desired).to.equal(1, 'the low shelf is under its desired fill');
+				Expect(String(tmpData.Displays[1].Books)).to.equal('29');
+				Expect(String(tmpData.DisplaySummary.OverCapacity)).to.equal('1');
+				Expect(String(tmpData.DisplaySummary.Thin)).to.equal('1');
 			}, fDone);
 		});
 
@@ -787,6 +878,89 @@ suite('Visualization input type', () =>
 				Expect([ pPict.AppData.Audience.Children, pPict.AppData.Audience.Teen, pPict.AppData.Audience.Adult ]).to.deep.equal([ 70, 20, 10 ]);
 				Expect(pPict.AppData.Audience.Shelf).to.equal('Picture Books');
 				Expect(pPict.AppData.Audience.Reason).to.include('70%');
+			}, fDone);
+		});
+
+		test('in a record set, visualizationregions() in a row solver gives each row its own verdict', (fDone) =>
+		{
+			class RowApp extends libPictSectionForm.PictFormApplication
+			{
+				set testDone(fCallback)
+				{
+					this._testDone = fCallback;
+				}
+				onAfterInitialize()
+				{
+					this.solve();
+					if (this._testDone)
+					{
+						this._testDone();
+					}
+				}
+			}
+			RowApp.default_configuration = JSON.parse(JSON.stringify(libPictSectionForm.PictFormApplication.default_configuration));
+			RowApp.default_configuration.pict_configuration =
+			{
+				Product: 'VisualizationRowTest',
+				DefaultAppData: { Parts: [ { Load: 50, Depth: 30 }, { Load: 95, Depth: 30 }, { Load: 50 } ] },
+				DefaultFormManifest:
+				{
+					Scope: 'VisualizationRows',
+					Sections: [ { Hash: 'Parts', Name: 'Parts', Groups: [ { Hash: 'PartList', Name: 'Parts', Layout: 'RecordSet', RecordSetAddress: 'Parts', RecordManifest: 'Part', RecordSetSolvers: [ 'Check = visualizationregions("PartDrawing")', 'Result = Check.Result' ] } ] } ],
+					Descriptors: {},
+					ReferenceManifests:
+					{
+						Part:
+						{
+							Scope: 'Part',
+							Descriptors:
+							{
+								Load: { Name: 'Load', Hash: 'Load', DataType: 'Number', PictForm: { Section: 'Parts', Group: 'PartList', Row: 1 } },
+								Drawing: { Name: 'Drawing', Hash: 'PartDrawing', DataType: 'String', PictForm: { Section: 'Parts', Group: 'PartList', Row: 2, InputType: 'Visualization', Visualization: { Regions: { Keys: { L: { Address: 'Load', Max: 80 }, D: { Address: 'Depth', Min: 25 } } } } } }
+							}
+						}
+					}
+				}
+			};
+			let tmpPict = new libPict(RowApp.default_configuration.pict_configuration);
+			tmpPict.LogNoisiness = 0;
+			tmpPict.addApplication('VisualizationRowTest', RowApp.default_configuration, RowApp);
+			tmpPict.PictApplication.testDone = () =>
+			{
+				try
+				{
+					Expect(tmpPict.AppData.Parts.map((pPart) => pPart.Result)).to.deep.equal([ 'Pass', 'Fail', 'Incomplete' ]);
+					Expect(tmpPict.AppData.Parts[1].Check.Failed).to.equal('L');
+					Expect(tmpPict.providers.DynamicFormSolverBehaviors.activeRecordSetRecord).to.equal(null, 'cleared after the row solvers');
+					fDone();
+				}
+				catch (pError)
+				{
+					fDone(pError);
+				}
+			};
+			tmpPict.PictApplication.initializeAsync(() => { });
+		});
+
+		test('the floor plan resolves under its Root, and a display drawing writes into its own row', (fDone) =>
+		{
+			bootExample((pPict) =>
+			{
+				let { Provider: tmpProvider, Instance: tmpFloor } = track(pPict, 'FloorPlan');
+				Expect(tmpFloor.LastContext.RegionState.Keys.find((pKey) => pKey.Key === 'MYS').Value).to.equal(251, 'Shelves.MYS under Root Floor');
+				tmpProvider.editKey('FloorPlan', 'MYS', '200');
+				Expect(pPict.AppData.Floor.Shelves.MYS).to.equal(200);
+
+				let tmpView = Object.keys(pPict.views).map((pKey) => pPict.views[pKey]).find((pView) => pView && pView.isPictSectionForm && pView.sectionDefinition && (pView.sectionDefinition.Hash === 'Displays'));
+				let tmpGroup = tmpView.getGroupFromHash('DisplayList');
+				let tmpInput = tmpView.getTabularRecordInputByHash('DisplayList', 'DisplayDrawing');
+				tmpInput.Macro = tmpInput.Macro || { RawHTMLID: 'DisplayDrawing-input' };
+				document.body.innerHTML = `<div id="DISPLAY-FOR-TABULAR-${tmpInput.Macro.RawHTMLID}-1" class="pict-viz" data-pict-viz-mode="interactive"></div>`;
+				tmpProvider.onInputInitializeTabular(tmpView, tmpGroup, tmpInput, '', '', 1, '');
+				Expect(document.querySelector('[data-pict-viz-editor]').getAttribute('data-pict-viz-editor')).to.equal('Top', 'the Endcap variant, from the row\'s Style');
+				tmpProvider.editKey('DisplayDrawing#1', 'Eye', '14');
+				Expect(pPict.AppData.Displays[1].Slots.Eye).to.equal(14);
+				Expect(pPict.AppData.Displays[0].Slots.Eye).to.equal(undefined);
 			}, fDone);
 		});
 

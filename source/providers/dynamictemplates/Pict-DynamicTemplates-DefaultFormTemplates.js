@@ -1183,6 +1183,19 @@ Glug glug glug Oo... -->
 			"Template": /*HTML*/` value="">`
 		},
 
+		{
+			"HashPostfix": "-TabularTemplate-Begin-Input-InputType-Visualization",
+			"DefaultInputExtensions": ["Pict-Input-Visualization"],
+			"Template": /*HTML*/`
+					<!-- InputType Visualization {~D:Record.Hash~} {~D:Record.DataType~} -->
+					<input type="hidden" {~D:Record.Macro.HTMLName~} {~D:Record.Macro.InformaryTabular~} `
+		},
+		{
+			"HashPostfix": "-TabularTemplate-End-Input-InputType-Visualization",
+			"Template": /*HTML*/` value="">
+					<div {~D:Record.Macro.ControlAttr~} id="DISPLAY-FOR-TABULAR-{~D:Record.Macro.RawHTMLID~}-{~D:Context[2].Key~}" class="pict-viz" data-pict-viz-mode="interactive" onclick="{~P~}.providers['Pict-Input-Visualization'].onClick(event, '{~D:Record.Hash~}#{~D:Context[2].Key~}')" onpointerdown="{~P~}.providers['Pict-Input-Visualization'].onPointerDown(event, '{~D:Record.Hash~}#{~D:Context[2].Key~}')" onpointermove="{~P~}.providers['Pict-Input-Visualization'].onPointerMove(event, '{~D:Record.Hash~}#{~D:Context[2].Key~}')" onpointerup="{~P~}.providers['Pict-Input-Visualization'].onPointerUp(event, '{~D:Record.Hash~}#{~D:Context[2].Key~}')" onpointercancel="{~P~}.providers['Pict-Input-Visualization'].onPointerUp(event, '{~D:Record.Hash~}#{~D:Context[2].Key~}')" onkeydown="{~P~}.providers['Pict-Input-Visualization'].onKeyDown(event, '{~D:Record.Hash~}#{~D:Context[2].Key~}')"></div>`
+		},
+
 		/*
 		 * END Tabular Input Templates
 		 */

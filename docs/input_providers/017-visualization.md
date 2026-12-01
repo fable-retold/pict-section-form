@@ -21,7 +21,7 @@ tested. The drawing reads those results through `VisibleWhen` / `HiddenWhen`, `S
 |----------|-------|
 | Provider Hash | `Pict-Input-Visualization` |
 | Input Type | `Visualization` |
-| Supports Tabular | No (not yet; see [Limits](#limits)) |
+| Supports Tabular | Yes: one drawing per row of a `Tabular` or `RecordSet` group (see [Record sets](#record-sets)) |
 | Display Only | No: drag, click-to-place and selection write form data |
 | Registered by | `DynamicSolver` (always available; no setup) |
 
@@ -75,8 +75,9 @@ A drawing sizes like an image: **its width comes from the form**, and its height
   shrink with the drawing. With `MinWidth: 600`, a phone-width cell scrolls sideways instead of making
   labels illegible. As a rule of thumb, make a viewBox unit about a pixel at the width you expect, and
   write font sizes in those units.
-- **Print** keeps `Height`. Without it, a drawing is capped at `--pict-viz-print-max-height` (9in) so it
-  can't outgrow a page. Drawings avoid page breaks inside themselves.
+- **Print** keeps `Height`, or uses `PrintHeight` when it is set. Without either, a drawing is capped at
+  `--pict-viz-print-max-height` (9in) so it can't outgrow a page. Drawings avoid page breaks inside
+  themselves.
 
 ## Configuration reference
 
@@ -90,6 +91,8 @@ Everything lives in `PictForm.Visualization`.
 | `PreserveAspectRatio` | `xMidYMid meet` | Passed to the drawing, and honoured when a click is converted back to drawing coordinates. |
 | `Height` | none | Maximum height: a number (pixels) or a CSS length (`"50vh"`, `"4in"`). The box narrows to keep the drawing's proportions. See [Sizing](#sizing). |
 | `MinWidth` | none | The narrowest the drawing may get (number or CSS length); below it the field scrolls sideways. See [Sizing](#sizing). |
+| `PrintHeight` | `Height` | The height on paper, when it should differ from the screen (to fit a drawing and its table on one page). |
+| `Root` | none | An address every form-relative address of the drawing is nested under, so one configuration can be reused (`Root: "Ramp"` makes `Measurements.A` read `Ramp.Measurements.A`). See [Record sets](#record-sets). |
 | `Title` | the descriptor `Name` | The drawing's accessible name (`aria-label` and `<title>`). |
 | `Mode` | `interactive` | `interactive`, `static` (no input) or `print`. The strictest of this and the template's `data-pict-viz-mode` wins. See [Modes and print](#modes-and-print). |
 | `SelectToggle` | `false` | Clicking the selected element again clears the selection. |
@@ -324,6 +327,28 @@ tmpProvider.instances.MixChart.LastContext.Scales.Mix.inverse(500, 400);        
 The math (`Geometry`), region evaluation (`Regions`) and SVG ingest (`SVG`) are exported on the provider
 class for direct use and testing: `require('pict-section-form').VisualizationInput.Geometry`.
 
+## Record sets
+
+A Visualization can be a column of a `Tabular` or `RecordSet` group (for example, one drawing per
+inspected item). Each row gets its own drawing, and everything resolves against that row:
+
+- **Form-relative addresses are row-relative:** `VisibleWhen`, `Point`, region `Address`, `Variants.Address`
+  and the rest name fields of the row's record. In templates, `Record.Data` is the row, `Record.Form` is the
+  whole form and `Record.Row` is the row index. `AppData.` addresses stay absolute.
+- **Writes go to the row.** Dragging, clicking to place and editors write into that row's record, and a
+  selection sets the row's value of the field.
+- **Bound fields come from the same row.** A region key's `Input` refers to a column of the same group, so
+  clicking a region focuses that row's field.
+- **Row solvers can read a row's verdict.** `visualizationregions("Hash")` called from a group's
+  `RecordSetSolvers` evaluates the drawing for the row being solved: `Check = visualizationregions("PartDrawing")`,
+  `Result = Check.Result`.
+- **Instances are keyed "Hash#row".** Use that key with the runtime API (`selectValue('PartDrawing#2', …)`).
+
+To print one entry per page, style the record set entry (`.RecordSetEntry { break-after: page; }`).
+
+`Root` makes one configuration work at form level and in a record set: in a form, `Root: "Part"` nests
+the drawing's addresses under `Part`; in a row, leave `Root` off (or nest under a sub-object of the row).
+
 ## Injected manifests
 
 `createDistinctManifest` salts a Visualization's nested configuration along with the rest of the
@@ -332,13 +357,12 @@ addresses inside its templates (`Record.Data.…`, `Viz.Data.…`), the hashes o
 input hashes regions focus. Fields of a `From` geometry are row-relative and are left alone.
 Configuration loaded from data at run time (`MarkupAddress`, `KeysAddress`, `Variants.MapAddress`) is not
 part of the manifest and is not rewritten, so keep addresses out of data-loaded catalogs or make them
-absolute. The injection conformance fixture carries a Visualization case.
+absolute. With a `Root`, only the `Root` (and absolute `AppData.` addresses) is salted; the addresses under it
+are relative to it and stay as they are. A drawing in a record set is row-relative already and needs no
+salting. The injection conformance fixture carries a Visualization case.
 
 ## Limits
 
-- **Not inside tabular rows or record sets yet.** The provider logs one error and leaves the cell empty.
-  Repeating a drawing per row (one per record of a record set) is the next step: it needs
-  row-relative addressing for geometry and regions, and a per-row instance key.
 - Template rendering is synchronous, so `{~E:~}` entity templates do not resolve inside a drawing.
   Gather what a drawing needs into the form data first (an entity bundle, a solver).
 - A drawing redraws its whole markup when anything it shows changes (unchanged renders are skipped).

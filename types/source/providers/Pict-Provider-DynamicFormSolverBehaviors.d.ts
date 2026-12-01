@@ -19,6 +19,8 @@ declare class PictDynamicFormsSolverBehaviors extends libPictProvider {
     sectionVisibilityState: Record<string, boolean>;
     /** @type {Record<string, boolean>} */
     groupVisibilityState: Record<string, boolean>;
+    /** @type {Record<string, any>|null} */
+    activeRecordSetRecord: Record<string, any> | null;
     /** @type {Record<string, {Section: string, Method: string, Arguments: Array<any>}>} */
     decorationState: Record<string, {
         Section: string;
@@ -347,7 +349,8 @@ declare class PictDynamicFormsSolverBehaviors extends libPictProvider {
      * @returns {any} The value at the hash, or undefined if not found.
      */
     /**
-     * The region summary of a Visualization input; see Pict-Input-Visualization getRegionSummary.
+     * The region summary of a Visualization input; see Pict-Input-Visualization getRegionSummary. Called
+     * from a record set solver, it evaluates the drawing for the row being solved.
      *
      * @param {string} pInputHash - The Visualization input's hash.
      * @returns {Record<string, any>|undefined} The summary.

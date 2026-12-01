@@ -1,6 +1,9 @@
 export = PictInputVisualization;
 /**
  * @typedef {Object} VisualizationInstance
+ * @property {string} Key - The instance key: the input hash, or "hash#row" in a record set.
+ * @property {{ GroupIndex: number, RowIndex: number }|null} Row - The record set row, or null.
+ * @property {string} SlotSelector - The selector of the element the drawing renders into.
  * @property {string} Hash - The input hash.
  * @property {Object} Input - The input descriptor.
  * @property {Object} View - The form section view that owns the input.
@@ -24,7 +27,6 @@ declare class PictInputVisualization extends libPictSectionInputExtension {
     /** @type {Record<string, string>} */
     _registeredAuthorTemplates: Record<string, string>;
     _focusTrackingInstalled: boolean;
-    _warnedTabular: boolean;
     /**
      * @param {string} pRawHTMLID - The RawHTMLID of the input.
      * @returns {string} The selector of the element the drawing renders into.
@@ -40,26 +42,110 @@ declare class PictInputVisualization extends libPictSectionInputExtension {
      */
     _getDataRoot(pView: any): any;
     /**
-     * Read a value. Addresses starting with `AppData.` are absolute; with a base object (a row of a
-     * Geometry `From` list) the address is relative to it; otherwise it is a form hash or address.
-     * Anything that is not a string is a literal and comes back as is.
+     * Where a drawing's addresses resolve: the form, or (in a record set) the row it is drawn for;
+     * either one optionally under the configured Root.
      *
+     * @typedef {Object} VisualizationScope
+     * @property {boolean} IsVisualizationScope - Marks a scope (as opposed to a bare view).
+     * @property {Object|null} View - The form view.
+     * @property {Object|null} Row - The row record, for a drawing in a record set.
+     * @property {string} Prefix - The configured Root, prefixed to every form-relative address.
+     */
+    /**
      * @param {Object} pView - The form view.
+     * @param {Object} pInput - The input descriptor.
+     * @param {Object|null} pRow - The row record, or null outside record sets.
+     * @returns {VisualizationScope} The scope.
+     */
+    buildScope(pView: any, pInput: any, pRow: any | null): {
+        /**
+         * - Marks a scope (as opposed to a bare view).
+         */
+        IsVisualizationScope: boolean;
+        /**
+         * - The form view.
+         */
+        View: any | null;
+        /**
+         * - The row record, for a drawing in a record set.
+         */
+        Row: any | null;
+        /**
+         * - The configured Root, prefixed to every form-relative address.
+         */
+        Prefix: string;
+    };
+    /**
+     * @param {VisualizationInstance} pInstance - The instance.
+     * @returns {VisualizationScope} The instance's scope, with its row record looked up afresh (rows move).
+     */
+    scopeForInstance(pInstance: VisualizationInstance): {
+        /**
+         * - Marks a scope (as opposed to a bare view).
+         */
+        IsVisualizationScope: boolean;
+        /**
+         * - The form view.
+         */
+        View: any | null;
+        /**
+         * - The row record, for a drawing in a record set.
+         */
+        Row: any | null;
+        /**
+         * - The configured Root, prefixed to every form-relative address.
+         */
+        Prefix: string;
+    };
+    /**
+     * @param {any} pScopeOrView - A scope, or a bare form view (treated as a form-level scope).
+     * @returns {VisualizationScope} A scope.
+     */
+    _asScope(pScopeOrView: any): {
+        /**
+         * - Marks a scope (as opposed to a bare view).
+         */
+        IsVisualizationScope: boolean;
+        /**
+         * - The form view.
+         */
+        View: any | null;
+        /**
+         * - The row record, for a drawing in a record set.
+         */
+        Row: any | null;
+        /**
+         * - The configured Root, prefixed to every form-relative address.
+         */
+        Prefix: string;
+    };
+    /**
+     * @param {any} pScopeOrView - A scope or view.
+     * @returns {Object} The object a scope's addresses are relative to (the row or the form, under Root).
+     */
+    getScopeData(pScopeOrView: any): any;
+    /**
+     * Read a value. Anything that is not a string is a literal and comes back as is. Addresses starting
+     * with `AppData.` are absolute. With an item (a row of a Geometry `From` list) the address is relative
+     * to it. Otherwise it is relative to the scope: the row (in a record set) or the form, under Root;
+     * at form level it may also be a descriptor hash.
+     *
+     * @param {any} pScopeOrView - A scope, or a bare form view.
      * @param {any} pAddress - The address (or a literal).
-     * @param {Object} [pBase] - A base object for relative addresses.
+     * @param {Object} [pBase] - An item for relative addresses.
      * @returns {any} The value.
      */
-    resolveValue(pView: any, pAddress: any, pBase?: any): any;
+    resolveValue(pScopeOrView: any, pAddress: any, pBase?: any): any;
     /**
      * Write a value, with the same addressing rules as resolveValue.
      *
-     * @param {Object} pView - The form view.
+     * @param {any} pScopeOrView - A scope, or a bare form view.
      * @param {string} pAddress - The address.
      * @param {any} pValue - The value.
-     * @param {Object} [pBase] - A base object for relative addresses.
+     * @param {Object} [pBase] - An item for relative addresses.
      * @returns {boolean} True when written.
      */
-    writeValue(pView: any, pAddress: string, pValue: any, pBase?: any): boolean;
+    writeValue(pScopeOrView: any, pAddress: string, pValue: any, pBase?: any): boolean;
     /**
      * Truthiness for visibility flags written by solvers: 0, '0', '', 'false', false, null,
      * undefined, an empty array and an empty object are all false.
@@ -85,12 +171,12 @@ declare class PictInputVisualization extends libPictSectionInputExtension {
      */
     registerAuthorTemplates(pConfiguration: Record<string, any>): void;
     /**
-     * @param {Object} pInput - The input descriptor.
+     * @param {VisualizationInstance} pInstance - The instance.
      * @param {Record<string, any>} pConfiguration - The configuration.
      * @returns {string} 'interactive', 'static' or 'print': the strictest of the slot's
      *   data-pict-viz-mode (set by the form theme's template) and the configured Mode.
      */
-    resolveMode(pInput: any, pConfiguration: Record<string, any>): string;
+    resolveMode(pInstance: VisualizationInstance, pConfiguration: Record<string, any>): string;
     /**
      * Build every configured scale.
      *
@@ -167,10 +253,10 @@ declare class PictInputVisualization extends libPictSectionInputExtension {
         Sources: Record<string, Array<any>>;
     };
     /**
-     * @param {Object} pInput - The input descriptor.
+     * @param {VisualizationInstance|Object} pInstanceOrInput - An instance (or, for a form-level drawing, its input descriptor).
      * @returns {any} The slot element, or null when it is not in the DOM.
      */
-    _getSlotElement(pInput: any): any;
+    _getSlotElement(pInstanceOrInput: VisualizationInstance | any): any;
     /**
      * @param {Record<string, any>} pEntry - A layer or panel configuration.
      * @param {Object} pView - The form view.
@@ -203,6 +289,7 @@ declare class PictInputVisualization extends libPictSectionInputExtension {
      * Height caps the height and narrows the box to match, so a tall drawing in a wide cell sits at its
      * natural proportions (centred) instead of being letterboxed. MinWidth stops a wide drawing (and its
      * text, which is in viewBox units) shrinking past readability; the field scrolls sideways instead.
+     * PrintHeight replaces Height on paper (to fit a drawing and its table on one page).
      *
      * @param {Record<string, any>} pConfiguration - The configuration.
      * @param {import('./util/Visualization-Geometry.js').ViewBox} pViewBox - The drawing's viewBox.
@@ -260,12 +347,22 @@ declare class PictInputVisualization extends libPictSectionInputExtension {
      */
     renderInstance(pInstance: VisualizationInstance): boolean;
     /**
+     * The instance key: the input hash, or "hash#row" for a drawing in a record set row.
+     *
+     * @param {Object} pInput - The input descriptor.
+     * @param {number|null} [pRowIndex] - The row.
+     * @returns {string} The key.
+     */
+    getInstanceKey(pInput: any, pRowIndex?: number | null): string;
+    /**
      * @param {Object} pView - The form view.
      * @param {Object} pInput - The input descriptor.
      * @param {any} pValue - The input value.
+     * @param {Object} [pGroup] - The group, for a drawing in a record set row.
+     * @param {number|null} [pRowIndex] - The row, for a drawing in a record set row.
      * @returns {VisualizationInstance} The (possibly new) instance for the input.
      */
-    _trackInstance(pView: any, pInput: any, pValue: any): VisualizationInstance;
+    _trackInstance(pView: any, pInput: any, pValue: any, pGroup?: any, pRowIndex?: number | null): VisualizationInstance;
     /**
      * After the drawing wrote values: run the solvers and remarshal every section, exactly as a
      * typed change does, so dependent overlays, read-only fields and other drawings update.
@@ -376,7 +473,18 @@ declare class PictInputVisualization extends libPictSectionInputExtension {
      * @param {string} pInputHash - The Visualization input's hash.
      * @returns {import('./util/Visualization-Regions.js').RegionSummary|null} The summary, or null when the input is unknown.
      */
-    getRegionSummary(pInputHash: string): import("./util/Visualization-Regions.js").RegionSummary | null;
+    getRegionSummary(pInputHash: string, pRowRecord: any): import("./util/Visualization-Regions.js").RegionSummary | null;
+    /**
+     * Find an input descriptor by hash: a form field, or a column of a tabular / record set group.
+     *
+     * @param {string} pInputHash - The descriptor hash.
+     * @returns {{ View: Object, Input: Object, Group: Object|null }|null} Where it was found.
+     */
+    findInputDescriptor(pInputHash: string): {
+        View: any;
+        Input: any;
+        Group: any | null;
+    } | null;
     /**
      * Mark a key active (or none) without a repaint, so the editor that has focus keeps it.
      *
@@ -411,12 +519,14 @@ declare class PictInputVisualization extends libPictSectionInputExtension {
      */
     _restoreEditorFocus(pInstance: VisualizationInstance, pFocusKey: string | null): void;
     /**
-     * Find the DOM element of a form input by its descriptor hash, in any section.
+     * Find the DOM element of a form input by its descriptor hash, in any section (or, for a drawing
+     * in a record set row, the field of that row).
      *
      * @param {string} pInputHash - The descriptor hash.
+     * @param {VisualizationInstance} [pInstance] - The drawing asking.
      * @returns {any} The element, or null.
      */
-    findInputElement(pInputHash: string): any;
+    findInputElement(pInputHash: string, pInstance?: VisualizationInstance): any;
     /**
      * Highlight the region of whichever bound form input has focus.
      *
@@ -440,6 +550,21 @@ import libGeometry = require("./util/Visualization-Geometry.js");
 import libRegions = require("./util/Visualization-Regions.js");
 import libSVG = require("./util/Visualization-SVG.js");
 type VisualizationInstance = {
+    /**
+     * - The instance key: the input hash, or "hash#row" in a record set.
+     */
+    Key: string;
+    /**
+     * - The record set row, or null.
+     */
+    Row: {
+        GroupIndex: number;
+        RowIndex: number;
+    } | null;
+    /**
+     * - The selector of the element the drawing renders into.
+     */
+    SlotSelector: string;
     /**
      * - The input hash.
      */

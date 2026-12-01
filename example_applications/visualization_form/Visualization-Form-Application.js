@@ -63,6 +63,76 @@ const SHELVES =
 ];
 
 /**
+ * An annulus (ring) path, for drawing round display tables as concentric slots.
+ *
+ * @param {number} pX - Centre x.
+ * @param {number} pY - Centre y.
+ * @param {number} pOuter - Outer radius.
+ * @param {number} pInner - Inner radius (0 for a disc).
+ * @returns {string} The path data (draw with fill-rule="evenodd").
+ */
+function ringPath(pX, pY, pOuter, pInner)
+{
+	let tmpPath = `M ${pX - pOuter},${pY} a ${pOuter},${pOuter} 0 1,0 ${pOuter * 2},0 a ${pOuter},${pOuter} 0 1,0 -${pOuter * 2},0 Z`;
+	if (pInner > 0)
+	{
+		tmpPath += ` M ${pX - pInner},${pY} a ${pInner},${pInner} 0 1,1 ${pInner * 2},0 a ${pInner},${pInner} 0 1,1 -${pInner * 2},0 Z`;
+	}
+	return tmpPath;
+}
+
+/**
+ * Display styles: each is a small drawing whose slots are regions, and the slots' limits. These are the
+ * variants of the display drawing, chosen by each display's Style.
+ */
+const DISPLAY_STYLES =
+{
+	Round:
+	{
+		Name: 'Round table',
+		Markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">'
+			+ `<g data-region="Rim"><path fill-rule="evenodd" d="${ringPath(200, 130, 115, 80)}"/></g>`
+			+ `<g data-region="Ring"><path fill-rule="evenodd" d="${ringPath(200, 130, 78, 42)}"/></g>`
+			+ `<g data-region="Centre"><path d="${ringPath(200, 130, 40, 0)}"/></g>`
+			+ '<text data-label="Rim" x="200" y="34" font-size="15">Rim</text><text data-label="Ring" x="200" y="74" font-size="15">Ring</text><text data-label="Centre" x="200" y="131" font-size="15">Centre</text>'
+			+ '</svg>',
+		Slots: [ { Key: 'Rim', Label: 'Rim (face out)', Max: 30, DesiredMin: 18 }, { Key: 'Ring', Label: 'Middle ring', Max: 20, DesiredMin: 12 }, { Key: 'Centre', Label: 'Centre stack', Max: 10, DesiredMin: 4 } ]
+	},
+	Endcap:
+	{
+		Name: 'Endcap',
+		Markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">'
+			+ '<rect x="110" y="14" width="180" height="232" rx="6" fill="none" stroke="#5b4636" stroke-width="3"/>'
+			+ '<g data-region="Top"><rect x="122" y="24" width="156" height="62"/></g>'
+			+ '<g data-region="Eye"><rect x="122" y="98" width="156" height="62"/></g>'
+			+ '<g data-region="Low"><rect x="122" y="172" width="156" height="62"/></g>'
+			+ '<text data-label="Top" x="200" y="56" font-size="15">Top</text><text data-label="Eye" x="200" y="130" font-size="15">Eye</text><text data-label="Low" x="200" y="204" font-size="15">Low</text>'
+			+ '</svg>',
+		Slots: [ { Key: 'Top', Label: 'Top shelf', Max: 12, DesiredMin: 6 }, { Key: 'Eye', Label: 'Eye level', Max: 16, DesiredMin: 12 }, { Key: 'Low', Label: 'Low shelf', Max: 12, DesiredMin: 4 } ]
+	}
+};
+
+/**
+ * The display drawing's variants, built from the styles: one drawing and its slot keys each. The slot
+ * addresses are relative to the display (each display is a record set row).
+ *
+ * @returns {Record<string, any>} Variants by style.
+ */
+function buildDisplayVariants()
+{
+	let tmpVariants = {};
+	for (const tmpStyle of Object.keys(DISPLAY_STYLES))
+	{
+		tmpVariants[tmpStyle] =
+		{
+			Layers: [ { Hash: 'Display', Type: 'SVG', Markup: DISPLAY_STYLES[tmpStyle].Markup } ],
+			Regions: { Keys: DISPLAY_STYLES[tmpStyle].Slots.map((pSlot) => Object.assign({ Address: `Slots.${pSlot.Key}`, Unit: ' books' }, pSlot)) }
+		};
+	}
+	return tmpVariants;
+}
+
+/**
  * The hotspot drawing laid over the floor plan photo: one data-region and one data-label per shelf.
  *
  * @returns {string} SVG markup in the floor plan's 1000 x 600 coordinates.
@@ -299,6 +369,8 @@ const _Descriptors =
 			InputType: 'Visualization',
 			Visualization:
 			{
+				// Every address below is relative to Floor (Shelves.FAM is Floor.Shelves.FAM).
+				Root: 'Floor',
 				ViewBox: '0 0 1000 600',
 				MinWidth: 600,
 				Regions:
@@ -307,7 +379,7 @@ const _Descriptors =
 						{
 							Key: pShelf.Key,
 							Label: pShelf.Label,
-							Address: `Floor.Shelves.${pShelf.Key}`,
+							Address: `Shelves.${pShelf.Key}`,
 							Unit: ' books',
 							Max: pShelf.Capacity,
 							DesiredMax: Math.round(pShelf.Capacity * 0.85),
@@ -326,13 +398,15 @@ const _Descriptors =
 				],
 				Panels:
 				[
-					{ Hash: 'Overloaded', Position: 'Before', VisibleWhen: 'Floor.HasOverloaded', CSSClass: 'bookstore-alert', Template: /*html*/`<strong>Over capacity:</strong> {~D:Record.Data.Floor.OverloadedCount~} shelf has more books than it holds.` },
+					{ Hash: 'Overloaded', Position: 'Before', VisibleWhen: 'HasOverloaded', CSSClass: 'bookstore-alert', Template: /*html*/`<strong>Over capacity:</strong> {~D:Record.Data.OverloadedCount~} shelf has more books than it holds.` },
 					{ Hash: 'Summary', Position: 'After', Media: 'screen', Template: /*html*/`<strong>{~D:Record.Regions.Summary.Result~}</strong>: {~D:Record.Regions.Summary.Pass~} fine, {~D:Record.Regions.Summary.Desired~} nearly full, {~D:Record.Regions.Summary.Fail~} over capacity, {~D:Record.Regions.Summary.Empty~} not counted. Click a shelf to edit its count.` },
 					{ Hash: 'PrintTable', Position: 'After', Media: 'print', Template: /*html*/`<table class="bookstore-print-table"><thead><tr><th>Shelf</th><th>Books</th><th>Capacity</th><th>Status</th></tr></thead><tbody>{~TS:Bookstore-Floor-Row:Record.Regions.Keys~}</tbody></table>` }
 				]
 			}
 		}
 	},
+	'DisplaySummary.OverCapacity': { Name: 'Displays over capacity', Hash: 'DisplaysOverCapacity', DataType: 'Number', PictForm: { Section: 'Displays', Group: 'DisplayTotals', Row: 1, Width: 6, InputType: 'ReadOnly' } },
+	'DisplaySummary.Thin': { Name: 'Displays looking thin', Hash: 'DisplaysThin', DataType: 'Number', PictForm: { Section: 'Displays', Group: 'DisplayTotals', Row: 1, Width: 6, InputType: 'ReadOnly' } },
 	'Floor.TotalBooks': { Name: 'Books on the floor', Hash: 'FloorTotalBooks', DataType: 'Number', PictForm: { Section: 'Floor', Group: 'FloorCounts', Row: 2, Width: 4, InputType: 'ReadOnly' } },
 	'Floor.OverloadedCount': { Name: 'Shelves over capacity', Hash: 'FloorOverloadedCount', DataType: 'Number', PictForm: { Section: 'Floor', Group: 'FloorCounts', Row: 2, Width: 4, InputType: 'ReadOnly' } },
 	'Floor.Check.Result': { Name: 'Shelf check', Hash: 'FloorCheckResult', DataType: 'String', PictForm: { Section: 'Floor', Group: 'FloorCounts', Row: 2, Width: 4, InputType: 'ReadOnly' } }
@@ -396,6 +470,35 @@ const _Manifest =
 			]
 		},
 		{
+			Hash: 'Displays',
+			Name: 'Book displays',
+			Solvers:
+			[
+				'DisplaySummary.FailFlags = MAP VAR d FROM Displays : d.Check.Fail > 0 ? 1 :: 0',
+				'DisplaySummary.OverCapacity = sum(DisplaySummary.FailFlags)',
+				'DisplaySummary.ThinFlags = MAP VAR d FROM Displays : d.Check.Desired > 0 ? 1 :: 0',
+				'DisplaySummary.Thin = sum(DisplaySummary.ThinFlags)'
+			],
+			Groups:
+			[
+				{
+					Hash: 'DisplayList',
+					Name: 'Displays',
+					Layout: 'RecordSet',
+					RecordSetAddress: 'Displays',
+					RecordManifest: 'DisplayEntry',
+					RecordSetSolvers:
+					[
+						// visualizationregions() in a row solver reads this display's own drawing.
+						'Check = visualizationregions("DisplayDrawing")',
+						'Result = Check.Result',
+						'Books = sum(objectvaluestoarray(Slots))'
+					]
+				},
+				{ Hash: 'DisplayTotals', Name: 'Across all displays' }
+			]
+		},
+		{
 			Hash: 'Floor',
 			Name: 'Store floor',
 			Solvers:
@@ -416,6 +519,38 @@ const _Manifest =
 	Descriptors: _Descriptors,
 	ReferenceManifests:
 	{
+		DisplayEntry:
+		{
+			Scope: 'DisplayEntry',
+			Descriptors:
+			{
+				Name: { Name: 'Display', Hash: 'DisplayName', DataType: 'String', PictForm: { Section: 'Displays', Group: 'DisplayList', Row: 1 } },
+				Style: { Name: 'Style', Hash: 'DisplayStyle', DataType: 'String', Default: 'Round', PictForm: { Section: 'Displays', Group: 'DisplayList', Row: 1, InputType: 'Option', SelectOptions: Object.keys(DISPLAY_STYLES).map((pStyle) => ({ id: pStyle, text: DISPLAY_STYLES[pStyle].Name })) } },
+				Feature: { Name: 'Featured title', Hash: 'DisplayFeature', DataType: 'String', PictForm: { Section: 'Displays', Group: 'DisplayList', Row: 1 } },
+				Drawing:
+				{
+					Name: 'Slots', Hash: 'DisplayDrawing', DataType: 'String', Default: '',
+					PictForm:
+					{
+						Section: 'Displays', Group: 'DisplayList', Row: 2,
+						InputType: 'Visualization',
+						Visualization:
+						{
+							// One drawing per display: every address here is relative to the display's row.
+							ViewBox: '0 0 400 260',
+							Height: 260,
+							PrintHeight: '2.2in',
+							MinWidth: 280,
+							Variants: { Address: 'Style', MapAddress: 'AppData.Bookstore.DisplayVariants', Default: 'Round' },
+							Regions: { Editor: { Title: 'Slot' }, LabelTemplate: '{~D:Record.Key~} {~D:Record.Display:—~}/{~D:Record.Max~}' },
+							Panels: [ { Hash: 'Verdict', Position: 'Before', Template: '<strong>{~D:Record.Data.Name~}</strong> <span class="bookstore-pill bookstore-pill-{~D:Record.Regions.Summary.Result~}">{~D:Record.Regions.Summary.Result~}</span> {~D:Record.Data.Feature~}' } ]
+						}
+					}
+				},
+				Result: { Name: 'Check', Hash: 'DisplayResult', DataType: 'String', PictForm: { Section: 'Displays', Group: 'DisplayList', Row: 3, InputType: 'ReadOnly' } },
+				Books: { Name: 'Books', Hash: 'DisplayBooks', DataType: 'Number', PictForm: { Section: 'Displays', Group: 'DisplayList', Row: 3, InputType: 'ReadOnly' } }
+			}
+		},
 		WeeklyPreorderRow:
 		{
 			Scope: 'WeeklyPreorderRow',
@@ -495,6 +630,7 @@ module.exports.default_configuration.pict_configuration =
 	{
 		Bookstore:
 		{
+			DisplayVariants: buildDisplayVariants(),
 			ShelfZones: SHELF_ZONES,
 			CompositionGrid: buildCompositionGrid()
 		},
@@ -533,6 +669,11 @@ module.exports.default_configuration.pict_configuration =
 				{ Edition: 'Illustrated', Children: 35, Teen: 40, Adult: 25 }
 			]
 		},
+		Displays:
+		[
+			{ Name: 'Front window', Style: 'Round', Feature: 'The Lighthouse Keeper\'s Atlas', Slots: { Rim: 24, Ring: 14, Centre: 6 } },
+			{ Name: 'Aisle 3 endcap', Style: 'Endcap', Feature: 'Staff picks', Slots: { Top: 8, Eye: 18, Low: 3 } }
+		],
 		Floor:
 		{
 			Shelves: { FAM: 212, FNZ: 198, MYS: 251, POE: 88, TRV: 141, NEW: 240 }

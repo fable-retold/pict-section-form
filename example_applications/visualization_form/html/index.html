@@ -74,6 +74,17 @@
 			.bookstore-arrowhead { fill: #c8664a; }
 			.bookstore-sample { fill: #c8664a; stroke: #fff; stroke-width: 3; }
 			.bookstore-sample-dot { fill: #fff; pointer-events: none; }
+			/* Book displays: one record set entry per display, its fields laid across each manifest Row. */
+			.RecordSetEntry { border: 1px solid #e0d8c8; border-radius: 6px; padding: 0.75rem 1rem; margin: 0 0 1rem 0; }
+			.RecordSetEntry > div:not(.PictSectionForm-RecordSet-Controls) { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.4rem 0.75rem; margin-bottom: 0.5rem; }
+			.RecordSetEntry > div > div[style*="display:inline"] { display: block !important; min-width: 0; }
+			.RecordSetInputLabel { display: block; font-size: 0.8rem; font-weight: 600; color: #4a5663; }
+			.PictSectionForm-RecordSet-Controls { text-align: right; font-size: 0.85rem; }
+			.bookstore-pill { display: inline-block; margin: 0 0.4rem; padding: 0 0.5rem; border-radius: 999px; font-size: 0.85em; font-weight: 700; }
+			.bookstore-pill-Pass { background: #e3f4e8; color: #1f5f3f; }
+			.bookstore-pill-Fail { background: #fdeaea; color: #8f1f1f; }
+			.bookstore-pill-Incomplete { background: #eef1f4; color: #4a5663; }
+			[data-pict-viz-layer="Display"] .pict-viz-region > path, [data-pict-viz-layer="Display"] .pict-viz-region > rect { fill: #efe6d4; stroke: #8a7a5c; stroke-width: 1.5; }
 			.bookstore-print-table td, .bookstore-print-table th { border: 1px solid #999; }
 			.bookstore-status-fail td { color: #8f1f1f; font-weight: 700; }
 
@@ -84,6 +95,8 @@
 				#Pict-Form-Container { border: none; padding: 0; }
 				.pict-viz-svg { border: none; background: none; }
 				.bookstore-banner-warn rect { fill: none; }
+				.RecordSetEntry { border: none; padding: 0; break-inside: avoid; page-break-inside: avoid; }
+				.PictSectionForm-RecordSet-Controls { display: none; }
 			}
 		</style>
 		<script src="./pict.js" type="text/javascript"></script>

@@ -1,12 +1,13 @@
 # Visualization Form
 
-**Visualization Form** is a bookstore workbench: one form, three sections and four drawings, all built
-with the `Visualization` input type. It shows the input type doing the jobs it exists for:
+**Visualization Form** is a bookstore workbench: one form, four sections and five kinds of drawing, all
+built with the `Visualization` input type. It shows the input type doing the jobs it exists for:
 
 - placing form values into a drawing through a scale and taking them back out by click and drag;
 - showing different overlays as solver results change;
 - binding the parts of a basis drawing (here a PNG floor plan) to measurements with limits;
 - composing drawings with ordinary fields, tables, read-only results and explanations;
+- repeating a drawing per record set entry, with each entry's verdict from a row solver;
 - coming out clean in read-only and print.
 
 See [the Visualization input type reference](../../input_providers/017-visualization.md) for every option.
@@ -92,12 +93,31 @@ A point exactly on a zone border goes to the first rule that matches (children, 
 because the solver reads its thresholds in that order. That rule lives in one place, the solver, and
 not in the geometry.
 
-## 3. Store floor: a picture with measured parts
+## 3. Book displays: one drawing per record set entry
+
+A `RecordSet` group, one entry per display, with create / delete / reorder. Each entry has a name, a
+style (round table or endcap) and a featured title, then its **Slots** drawing:
+
+- **Variant per row:** `Variants.Address: "Style"` reads that entry's own style, so each display draws
+  its own kind of fixture. The styles and their slot limits are reference data
+  (`AppData.Bookstore.DisplayVariants`).
+- **Editor per row:** each slot has an input beside the drawing (`Regions.Editor`). A slot over capacity
+  (`Max`) fails, and one under its desired fill (`DesiredMin`) is marked as thin, dashed and amber.
+- **Row solvers:** `Check = visualizationregions("DisplayDrawing")` and `Result = Check.Result` in
+  `RecordSetSolvers` evaluate each entry's own drawing. `Books` sums its slots.
+- **Section solvers** count the displays over capacity and the ones looking thin.
+- **Print:** the editors become tables, and drawings print at `PrintHeight` so an entry stays together.
+
+Everything in the drawing is relative to its row, so the same configuration works for every entry
+(see [Record sets](../../input_providers/017-visualization.md#record-sets)).
+
+## 4. Store floor: a picture with measured parts
 
 Fields: one count per shelf, then books on the floor and shelves over capacity.
 
 **Floor plan**: an `Image` layer (`store-floor.png`, a raster file) with an `SVG` hotspot layer over
-it. The hotspot layer has one `data-region` and one `data-label` per shelf. `Regions.Keys` binds each
+it. Its addresses are written relative to `Root: "Floor"` (a shelf's count is `Shelves.FAM`, read from
+`Floor.Shelves.FAM`). The hotspot layer has one `data-region` and one `data-label` per shelf. `Regions.Keys` binds each
 shelf to its count with `Max` (the capacity) and `DesiredMax` (85% of it), and to its field with
 `Input`.
 
@@ -140,10 +160,13 @@ hints and screen-only panels, shows the print-only shelf table, and keeps each d
    Picture Books, and **Why** explains it.
 3. Type 30 / 30 / 30: the "totals 90%" banner shows and the zone outline disappears.
 4. Click the **2nd** edition dot: an arrow runs from it to the current mix. Click it again to clear.
-5. Click the Mystery shelf: its field gets focus and the shelf is outlined. Type 200 and the shelf
+5. In **Book displays**, type 15 for the endcap's eye-level slot: its pill turns to Pass and the
+   over-capacity count drops to 0. Switch the front window to Endcap: its drawing and its slot inputs
+   change, and its old slot values stay in the record.
+6. Click the Mystery shelf: its field gets focus and the shelf is outlined. Type 200 and the shelf
    turns from red to green, and the banner goes.
-6. Press **Read-only**: nothing in the drawings responds. Press **Editable** to come back.
-7. Print preview: no handles, a shelf table under the floor plan, no drawing split across pages.
+7. Press **Read-only**: nothing in the drawings responds. Press **Editable** to come back.
+8. Print preview: no handles, a shelf table under the floor plan, no drawing split across pages.
 
 ## Files
 

@@ -70,6 +70,9 @@ const _FrameTemplates =
 
 /**
  * @typedef {Object} VisualizationInstance
+ * @property {string} Key - The instance key: the input hash, or "hash#row" in a record set.
+ * @property {{ GroupIndex: number, RowIndex: number }|null} Row - The record set row, or null.
+ * @property {string} SlotSelector - The selector of the element the drawing renders into.
  * @property {string} Hash - The input hash.
  * @property {Object} Input - The input descriptor.
  * @property {Object} View - The form section view that owns the input.
@@ -112,7 +115,6 @@ class PictInputVisualization extends libPictSectionInputExtension
 		this._registeredAuthorTemplates = {};
 
 		this._focusTrackingInstalled = false;
-		this._warnedTabular = false;
 
 		if (this.pict && this.pict.CSSMap && (typeof this.pict.CSSMap.addCSS === 'function'))
 		{
@@ -170,16 +172,84 @@ class PictInputVisualization extends libPictSectionInputExtension
 	}
 
 	/**
-	 * Read a value. Addresses starting with `AppData.` are absolute; with a base object (a row of a
-	 * Geometry `From` list) the address is relative to it; otherwise it is a form hash or address.
-	 * Anything that is not a string is a literal and comes back as is.
+	 * Where a drawing's addresses resolve: the form, or (in a record set) the row it is drawn for;
+	 * either one optionally under the configured Root.
 	 *
+	 * @typedef {Object} VisualizationScope
+	 * @property {boolean} IsVisualizationScope - Marks a scope (as opposed to a bare view).
+	 * @property {Object|null} View - The form view.
+	 * @property {Object|null} Row - The row record, for a drawing in a record set.
+	 * @property {string} Prefix - The configured Root, prefixed to every form-relative address.
+	 */
+
+	/**
 	 * @param {Object} pView - The form view.
+	 * @param {Object} pInput - The input descriptor.
+	 * @param {Object|null} pRow - The row record, or null outside record sets.
+	 * @returns {VisualizationScope} The scope.
+	 */
+	buildScope(pView, pInput, pRow)
+	{
+		let tmpVisualization = (pInput && pInput.PictForm && pInput.PictForm.Visualization) || {};
+		let tmpRoot = (typeof tmpVisualization.Root === 'string') ? tmpVisualization.Root.trim().replace(/\.$/, '') : '';
+		return { IsVisualizationScope: true, View: pView || null, Row: (pRow && (typeof pRow === 'object')) ? pRow : null, Prefix: tmpRoot };
+	}
+
+	/**
+	 * @param {VisualizationInstance} pInstance - The instance.
+	 * @returns {VisualizationScope} The instance's scope, with its row record looked up afresh (rows move).
+	 */
+	scopeForInstance(pInstance)
+	{
+		let tmpRowRecord = null;
+		if (pInstance.Row && pInstance.View && (typeof pInstance.View.getTabularRecordData === 'function'))
+		{
+			tmpRowRecord = pInstance.View.getTabularRecordData(pInstance.Row.GroupIndex, pInstance.Row.RowIndex) || null;
+		}
+		return this.buildScope(pInstance.View, pInstance.Input, tmpRowRecord);
+	}
+
+	/**
+	 * @param {any} pScopeOrView - A scope, or a bare form view (treated as a form-level scope).
+	 * @returns {VisualizationScope} A scope.
+	 */
+	_asScope(pScopeOrView)
+	{
+		if (pScopeOrView && pScopeOrView.IsVisualizationScope)
+		{
+			return pScopeOrView;
+		}
+		return { IsVisualizationScope: true, View: pScopeOrView || null, Row: null, Prefix: '' };
+	}
+
+	/**
+	 * @param {any} pScopeOrView - A scope or view.
+	 * @returns {Object} The object a scope's addresses are relative to (the row or the form, under Root).
+	 */
+	getScopeData(pScopeOrView)
+	{
+		let tmpScope = this._asScope(pScopeOrView);
+		let tmpBase = tmpScope.Row || this._getDataRoot(tmpScope.View);
+		if (!tmpScope.Prefix)
+		{
+			return tmpBase;
+		}
+		let tmpData = this.pict.manifest.getValueAtAddress(tmpBase, tmpScope.Prefix);
+		return (tmpData && (typeof tmpData === 'object')) ? tmpData : {};
+	}
+
+	/**
+	 * Read a value. Anything that is not a string is a literal and comes back as is. Addresses starting
+	 * with `AppData.` are absolute. With an item (a row of a Geometry `From` list) the address is relative
+	 * to it. Otherwise it is relative to the scope: the row (in a record set) or the form, under Root;
+	 * at form level it may also be a descriptor hash.
+	 *
+	 * @param {any} pScopeOrView - A scope, or a bare form view.
 	 * @param {any} pAddress - The address (or a literal).
-	 * @param {Object} [pBase] - A base object for relative addresses.
+	 * @param {Object} [pBase] - An item for relative addresses.
 	 * @returns {any} The value.
 	 */
-	resolveValue(pView, pAddress, pBase)
+	resolveValue(pScopeOrView, pAddress, pBase)
 	{
 		if (typeof pAddress !== 'string')
 		{
@@ -198,19 +268,25 @@ class PictInputVisualization extends libPictSectionInputExtension
 		{
 			return this.pict.manifest.getValueAtAddress(pBase, tmpAddress);
 		}
-		return this.pict.manifest.getValueByHash(this._getDataRoot(pView), tmpAddress);
+		let tmpScope = this._asScope(pScopeOrView);
+		let tmpScopedAddress = tmpScope.Prefix ? `${tmpScope.Prefix}.${tmpAddress}` : tmpAddress;
+		if (tmpScope.Row)
+		{
+			return this.pict.manifest.getValueAtAddress(tmpScope.Row, tmpScopedAddress);
+		}
+		return this.pict.manifest.getValueByHash(this._getDataRoot(tmpScope.View), tmpScopedAddress);
 	}
 
 	/**
 	 * Write a value, with the same addressing rules as resolveValue.
 	 *
-	 * @param {Object} pView - The form view.
+	 * @param {any} pScopeOrView - A scope, or a bare form view.
 	 * @param {string} pAddress - The address.
 	 * @param {any} pValue - The value.
-	 * @param {Object} [pBase] - A base object for relative addresses.
+	 * @param {Object} [pBase] - An item for relative addresses.
 	 * @returns {boolean} True when written.
 	 */
-	writeValue(pView, pAddress, pValue, pBase)
+	writeValue(pScopeOrView, pAddress, pValue, pBase)
 	{
 		if ((typeof pAddress !== 'string') || (pAddress.trim().length < 1))
 		{
@@ -225,7 +301,13 @@ class PictInputVisualization extends libPictSectionInputExtension
 		{
 			return this.pict.manifest.setValueAtAddress(pBase, tmpAddress, pValue);
 		}
-		return this.pict.manifest.setValueByHash(this._getDataRoot(pView), tmpAddress, pValue);
+		let tmpScope = this._asScope(pScopeOrView);
+		let tmpScopedAddress = tmpScope.Prefix ? `${tmpScope.Prefix}.${tmpAddress}` : tmpAddress;
+		if (tmpScope.Row)
+		{
+			return this.pict.manifest.setValueAtAddress(tmpScope.Row, tmpScopedAddress, pValue);
+		}
+		return this.pict.manifest.setValueByHash(this._getDataRoot(tmpScope.View), tmpScopedAddress, pValue);
 	}
 
 	/**
@@ -367,15 +449,15 @@ class PictInputVisualization extends libPictSectionInputExtension
 	}
 
 	/**
-	 * @param {Object} pInput - The input descriptor.
+	 * @param {VisualizationInstance} pInstance - The instance.
 	 * @param {Record<string, any>} pConfiguration - The configuration.
 	 * @returns {string} 'interactive', 'static' or 'print': the strictest of the slot's
 	 *   data-pict-viz-mode (set by the form theme's template) and the configured Mode.
 	 */
-	resolveMode(pInput, pConfiguration)
+	resolveMode(pInstance, pConfiguration)
 	{
 		let tmpMode = 'interactive';
-		let tmpSlot = this._getSlotElement(pInput);
+		let tmpSlot = this._getSlotElement(pInstance);
 		let tmpSlotMode = (tmpSlot && (typeof tmpSlot.getAttribute === 'function')) ? tmpSlot.getAttribute('data-pict-viz-mode') : null;
 		for (const tmpCandidate of [ tmpSlotMode, pConfiguration.Mode ])
 		{
@@ -666,16 +748,25 @@ class PictInputVisualization extends libPictSectionInputExtension
 	// ------------------------------------------------------------------
 
 	/**
-	 * @param {Object} pInput - The input descriptor.
+	 * @param {VisualizationInstance|Object} pInstanceOrInput - An instance (or, for a form-level drawing, its input descriptor).
 	 * @returns {any} The slot element, or null when it is not in the DOM.
 	 */
-	_getSlotElement(pInput)
+	_getSlotElement(pInstanceOrInput)
 	{
-		if (!pInput || !pInput.Macro || !this.pict.ContentAssignment)
+		if (!pInstanceOrInput || !this.pict.ContentAssignment)
 		{
 			return null;
 		}
-		let tmpElements = this.pict.ContentAssignment.getElement(this.getContentDisplayHTMLID(pInput.Macro.RawHTMLID));
+		let tmpSelector = pInstanceOrInput.SlotSelector;
+		if (!tmpSelector)
+		{
+			if (!pInstanceOrInput.Macro)
+			{
+				return null;
+			}
+			tmpSelector = this.getContentDisplayHTMLID(pInstanceOrInput.Macro.RawHTMLID);
+		}
+		let tmpElements = this.pict.ContentAssignment.getElement(tmpSelector);
 		if (tmpElements && (typeof tmpElements.length === 'number') && (tmpElements.length > 0))
 		{
 			return tmpElements[0];
@@ -771,6 +862,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 	 * Height caps the height and narrows the box to match, so a tall drawing in a wide cell sits at its
 	 * natural proportions (centred) instead of being letterboxed. MinWidth stops a wide drawing (and its
 	 * text, which is in viewBox units) shrinking past readability; the field scrolls sideways instead.
+	 * PrintHeight replaces Height on paper (to fit a drawing and its table on one page).
 	 *
 	 * @param {Record<string, any>} pConfiguration - The configuration.
 	 * @param {import('./util/Visualization-Geometry.js').ViewBox} pViewBox - The drawing's viewBox.
@@ -791,6 +883,13 @@ class PictInputVisualization extends libPictSectionInputExtension
 		if (tmpMinWidth)
 		{
 			tmpRules.push(`min-width:${tmpMinWidth}`);
+		}
+		// An inline style cannot be print-only, so PrintHeight travels as custom properties that the print rules read.
+		let tmpPrintHeight = this.normalizeLength(pConfiguration.PrintHeight);
+		if (tmpPrintHeight)
+		{
+			tmpRules.push(`--pict-viz-print-height:${tmpPrintHeight}`);
+			tmpRules.push(`--pict-viz-print-width:calc(${tmpPrintHeight} * ${tmpRatio})`);
 		}
 		return (tmpRules.length > 0) ? ` style="${tmpRules.join(';')};"` : '';
 	}
@@ -824,12 +923,12 @@ class PictInputVisualization extends libPictSectionInputExtension
 	 */
 	buildRenderContext(pInstance)
 	{
-		let tmpView = pInstance.View;
+		let tmpView = this.scopeForInstance(pInstance);
 		let tmpInput = pInstance.Input;
 		let tmpErrors = [];
 		let tmpConfiguration = this.getConfiguration(tmpView, tmpInput);
 		this.registerAuthorTemplates(tmpConfiguration);
-		let tmpMode = this.resolveMode(tmpInput, tmpConfiguration);
+		let tmpMode = this.resolveMode(pInstance, tmpConfiguration);
 		let tmpInteractive = (tmpMode === 'interactive');
 
 		// Regions: the drawing's data-region / data-label elements, bound to values.
@@ -882,9 +981,10 @@ class PictInputVisualization extends libPictSectionInputExtension
 		let tmpViz =
 		{
 			Provider: this.getBrowserAddress(),
-			Input: tmpInput.Hash,
+			Input: pInstance.Key,
+			Row: pInstance.Row ? pInstance.Row.RowIndex : null,
 			Value: pInstance.Value,
-			Data: this._getDataRoot(tmpView),
+			Data: this.getScopeData(tmpView),
 			ActiveKey: pInstance.ActiveKey,
 			Mode: tmpMode,
 			Interactive: tmpInteractive
@@ -900,7 +1000,9 @@ class PictInputVisualization extends libPictSectionInputExtension
 			Mode: tmpMode,
 			Interactive: tmpInteractive,
 			Variant: tmpConfiguration.ActiveVariant,
-			Data: this._getDataRoot(tmpView),
+			Data: this.getScopeData(tmpView),
+			Form: this._getDataRoot(tmpView.View),
+			Row: pInstance.Row ? pInstance.Row.RowIndex : null,
 			AppData: this.pict.AppData,
 			ViewBox: tmpViewBox,
 			Geometry: tmpGeometryResult.Geometry,
@@ -910,6 +1012,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 
 		return (
 			{
+				Scope: tmpView,
 				Configuration: tmpConfiguration,
 				Mode: tmpMode,
 				Interactive: tmpInteractive,
@@ -1096,7 +1199,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 		let tmpRows = pContext.RegionState.Keys.map((pKey) => Object.assign({}, pKey,
 			{
 				Provider: tmpProvider,
-				Input: pContext.Record.Hash,
+				Input: pContext.Record.Viz.Input,
 				ValueAttribute: libSVG.escapeXML(libRegions.isEmptyValue(pKey.Value) ? '' : pKey.Value),
 				ActiveClass: pKey.Active ? ' is-active' : '',
 				UnitIfValue: pKey.Display ? pKey.Unit : '',
@@ -1125,16 +1228,16 @@ class PictInputVisualization extends libPictSectionInputExtension
 		pInstance.LastContext = tmpContext;
 		for (let i = 0; i < tmpContext.Errors.length; i++)
 		{
-			this.log.warn(`[${PROVIDER_HASH}] [${pInstance.Hash}] ${tmpContext.Errors[i]}`);
+			this.log.warn(`[${PROVIDER_HASH}] [${pInstance.Key}] ${tmpContext.Errors[i]}`);
 		}
-		let tmpMarkup = this.composeMarkup(tmpContext, pInstance.View);
+		let tmpMarkup = this.composeMarkup(tmpContext, tmpContext.Scope);
 		if (tmpMarkup === pInstance.LastMarkup)
 		{
 			return false;
 		}
 		// Replacing the markup removes a focused editor, whose blur handler then clears FocusKey; keep it.
 		let tmpFocusKey = pInstance.FocusKey;
-		this.pict.ContentAssignment.assignContent(this.getContentDisplayHTMLID(pInstance.Input.Macro.RawHTMLID), tmpMarkup);
+		this.pict.ContentAssignment.assignContent(pInstance.SlotSelector, tmpMarkup);
 		pInstance.LastMarkup = tmpMarkup;
 		this._restoreHandleFocus(pInstance);
 		this._restoreEditorFocus(pInstance, tmpFocusKey);
@@ -1142,18 +1245,38 @@ class PictInputVisualization extends libPictSectionInputExtension
 	}
 
 	/**
+	 * The instance key: the input hash, or "hash#row" for a drawing in a record set row.
+	 *
+	 * @param {Object} pInput - The input descriptor.
+	 * @param {number|null} [pRowIndex] - The row.
+	 * @returns {string} The key.
+	 */
+	getInstanceKey(pInput, pRowIndex)
+	{
+		return ((pRowIndex === null) || (pRowIndex === undefined)) ? pInput.Hash : `${pInput.Hash}#${pRowIndex}`;
+	}
+
+	/**
 	 * @param {Object} pView - The form view.
 	 * @param {Object} pInput - The input descriptor.
 	 * @param {any} pValue - The input value.
+	 * @param {Object} [pGroup] - The group, for a drawing in a record set row.
+	 * @param {number|null} [pRowIndex] - The row, for a drawing in a record set row.
 	 * @returns {VisualizationInstance} The (possibly new) instance for the input.
 	 */
-	_trackInstance(pView, pInput, pValue)
+	_trackInstance(pView, pInput, pValue, pGroup, pRowIndex)
 	{
-		let tmpInstance = this.instances[pInput.Hash];
+		let tmpTabular = (pRowIndex !== null) && (pRowIndex !== undefined);
+		let tmpKey = this.getInstanceKey(pInput, tmpTabular ? pRowIndex : null);
+		let tmpInstance = this.instances[tmpKey];
 		if (!tmpInstance)
 		{
+			let tmpGroupIndex = (pGroup && (pGroup.GroupIndex !== undefined)) ? pGroup.GroupIndex : (pInput.PictForm ? pInput.PictForm.GroupIndex : undefined);
 			tmpInstance =
 			{
+				Key: tmpKey,
+				Row: tmpTabular ? { GroupIndex: tmpGroupIndex, RowIndex: pRowIndex } : null,
+				SlotSelector: tmpTabular ? `#DISPLAY-FOR-TABULAR-${pInput.Macro.RawHTMLID}-${pRowIndex}` : this.getContentDisplayHTMLID(pInput.Macro.RawHTMLID),
 				Hash: pInput.Hash,
 				Input: pInput,
 				View: pView,
@@ -1168,7 +1291,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 				FocusKey: null,
 				PendingCommit: null
 			};
-			this.instances[pInput.Hash] = tmpInstance;
+			this.instances[tmpKey] = tmpInstance;
 		}
 		tmpInstance.Input = pInput;
 		if (pView)
@@ -1233,7 +1356,14 @@ class PictInputVisualization extends libPictSectionInputExtension
 		{
 			tmpValue = '';
 		}
-		tmpInstance.View.setDataByInput(tmpInstance.Input, tmpValue);
+		if (tmpInstance.Row && (typeof tmpInstance.View.setDataTabularByHash === 'function'))
+		{
+			tmpInstance.View.setDataTabularByHash(tmpInstance.Row.GroupIndex, tmpInstance.Input.Hash, tmpInstance.Row.RowIndex, tmpValue);
+		}
+		else
+		{
+			tmpInstance.View.setDataByInput(tmpInstance.Input, tmpValue);
+		}
 		tmpInstance.Value = tmpValue;
 		this.commitChanges(tmpInstance);
 		return true;
@@ -1288,7 +1418,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 		{
 			if (typeof tmpSpecification.Point[i] === 'string')
 			{
-				tmpWrote = this.writeValue(tmpInstance.View, tmpSpecification.Point[i], tmpValues[i], tmpBase) || tmpWrote;
+				tmpWrote = this.writeValue(tmpContext.Scope, tmpSpecification.Point[i], tmpValues[i], tmpBase) || tmpWrote;
 			}
 		}
 		if (tmpWrote)
@@ -1325,7 +1455,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 	 */
 	clientPointToViewBox(pInstance, pClientX, pClientY)
 	{
-		let tmpSlot = this._getSlotElement(pInstance.Input);
+		let tmpSlot = this._getSlotElement(pInstance);
 		let tmpSVG = tmpSlot ? tmpSlot.querySelector('svg.pict-viz-svg') : null;
 		if (!tmpSVG || !pInstance.LastContext)
 		{
@@ -1517,12 +1647,12 @@ class PictInputVisualization extends libPictSectionInputExtension
 		let tmpSelectable = pTarget.closest('[data-pict-viz-select]');
 		if (tmpSelectable)
 		{
-			return this.selectValue(pInstance.Hash, tmpSelectable.getAttribute('data-pict-viz-select'));
+			return this.selectValue(pInstance.Key, tmpSelectable.getAttribute('data-pict-viz-select'));
 		}
 		let tmpRegionElement = pTarget.closest('[data-region]');
 		if (tmpRegionElement)
 		{
-			return this.activateRegion(pInstance.Hash, tmpRegionElement.getAttribute('data-region'));
+			return this.activateRegion(pInstance.Key, tmpRegionElement.getAttribute('data-region'));
 		}
 		return false;
 	}
@@ -1546,7 +1676,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 		let tmpEditable = tmpRegion ? tmpRegion.Keys.filter((pKey) => pKey.Input) : [];
 		if (tmpEditable.length > 0)
 		{
-			let tmpElement = this.findInputElement(tmpEditable[0].Input);
+			let tmpElement = this.findInputElement(tmpEditable[0].Input, tmpInstance);
 			if (tmpElement && (typeof tmpElement.focus === 'function'))
 			{
 				tmpElement.focus();
@@ -1633,7 +1763,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 		{
 			return;
 		}
-		let tmpSlot = this._getSlotElement(pInstance.Input);
+		let tmpSlot = this._getSlotElement(pInstance);
 		if (!tmpSlot)
 		{
 			return;
@@ -1658,40 +1788,55 @@ class PictInputVisualization extends libPictSectionInputExtension
 	 * @param {string} pInputHash - The Visualization input's hash.
 	 * @returns {import('./util/Visualization-Regions.js').RegionSummary|null} The summary, or null when the input is unknown.
 	 */
-	getRegionSummary(pInputHash)
+	getRegionSummary(pInputHash, pRowRecord)
 	{
-		let tmpView = null;
-		let tmpInput = null;
-		let tmpInstance = this.instances[pInputHash];
-		if (tmpInstance)
-		{
-			tmpView = tmpInstance.View;
-			tmpInput = tmpInstance.Input;
-		}
-		else
-		{
-			let tmpViews = this.pict.views || {};
-			for (const tmpViewHash of Object.keys(tmpViews))
-			{
-				let tmpCandidate = tmpViews[tmpViewHash];
-				let tmpDescriptor = (tmpCandidate && tmpCandidate.isPictSectionForm && (typeof tmpCandidate.getInputFromHash === 'function')) ? tmpCandidate.getInputFromHash(pInputHash) : null;
-				if (tmpDescriptor)
-				{
-					tmpView = tmpCandidate;
-					tmpInput = tmpDescriptor;
-					break;
-				}
-			}
-		}
-		if (!tmpInput)
+		let tmpFound = this.findInputDescriptor(pInputHash);
+		if (!tmpFound)
 		{
 			this.log.warn(`[${PROVIDER_HASH}] visualizationregions: no Visualization input [${pInputHash}].`);
 			return null;
 		}
-		let tmpConfiguration = this.getConfiguration(tmpView, tmpInput);
+		let tmpScope = this.buildScope(tmpFound.View, tmpFound.Input, (pRowRecord && (typeof pRowRecord === 'object')) ? pRowRecord : null);
+		let tmpConfiguration = this.getConfiguration(tmpScope, tmpFound.Input);
 		let tmpRegions = (tmpConfiguration.Regions && (typeof tmpConfiguration.Regions === 'object')) ? tmpConfiguration.Regions : {};
-		let tmpKeySource = tmpRegions.KeysAddress ? this.resolveValue(tmpView, tmpRegions.KeysAddress) : tmpRegions.Keys;
-		return libRegions.buildRegionState(libRegions.normalizeKeys(tmpKeySource), (pAddress) => this.resolveValue(tmpView, pAddress)).Summary;
+		let tmpKeySource = tmpRegions.KeysAddress ? this.resolveValue(tmpScope, tmpRegions.KeysAddress) : tmpRegions.Keys;
+		return libRegions.buildRegionState(libRegions.normalizeKeys(tmpKeySource), (pAddress) => this.resolveValue(tmpScope, pAddress)).Summary;
+	}
+
+	/**
+	 * Find an input descriptor by hash: a form field, or a column of a tabular / record set group.
+	 *
+	 * @param {string} pInputHash - The descriptor hash.
+	 * @returns {{ View: Object, Input: Object, Group: Object|null }|null} Where it was found.
+	 */
+	findInputDescriptor(pInputHash)
+	{
+		let tmpViews = this.pict.views || {};
+		let tmpColumn = null;
+		for (const tmpViewHash of Object.keys(tmpViews))
+		{
+			let tmpView = tmpViews[tmpViewHash];
+			if (!tmpView || !tmpView.isPictSectionForm || (typeof tmpView.getInputFromHash !== 'function'))
+			{
+				continue;
+			}
+			let tmpDescriptor = tmpView.getInputFromHash(pInputHash);
+			if (tmpDescriptor)
+			{
+				return { View: tmpView, Input: tmpDescriptor, Group: null };
+			}
+			let tmpGroups = (tmpView.sectionDefinition && Array.isArray(tmpView.sectionDefinition.Groups)) ? tmpView.sectionDefinition.Groups : [];
+			for (let i = 0; (i < tmpGroups.length) && !tmpColumn; i++)
+			{
+				let tmpManifest = tmpGroups[i].supportingManifest;
+				let tmpColumnDescriptor = (tmpManifest && (typeof tmpManifest.getDescriptorByHash === 'function')) ? tmpManifest.getDescriptorByHash(pInputHash) : null;
+				if (tmpColumnDescriptor)
+				{
+					tmpColumn = { View: tmpView, Input: tmpColumnDescriptor, Group: tmpGroups[i] };
+				}
+			}
+		}
+		return tmpColumn;
 	}
 
 	// ------------------------------------------------------------------
@@ -1722,7 +1867,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 				tmpActiveRegion = tmpKeys[i].Region;
 			}
 		}
-		let tmpSlot = this._getSlotElement(tmpInstance.Input);
+		let tmpSlot = this._getSlotElement(tmpInstance);
 		if (!tmpSlot)
 		{
 			return;
@@ -1755,7 +1900,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 	 */
 	focusEditor(pInstance, pKey)
 	{
-		let tmpSlot = (pKey !== null) ? this._getSlotElement(pInstance.Input) : null;
+		let tmpSlot = (pKey !== null) ? this._getSlotElement(pInstance) : null;
 		let tmpEditor = tmpSlot ? tmpSlot.querySelector(`[data-pict-viz-editor="${pKey}"]`) : null;
 		if (!tmpEditor || (typeof tmpEditor.focus !== 'function'))
 		{
@@ -1789,7 +1934,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 		}
 		let tmpRaw = (pRawValue === null || pRawValue === undefined) ? '' : String(pRawValue).trim();
 		let tmpNumber = libGeometry.toNumber(tmpRaw);
-		this.writeValue(tmpInstance.View, tmpKey.Address, (tmpRaw === '') ? '' : ((tmpNumber === null) ? tmpRaw : tmpNumber));
+		this.writeValue(this.scopeForInstance(tmpInstance), tmpKey.Address, (tmpRaw === '') ? '' : ((tmpNumber === null) ? tmpRaw : tmpNumber));
 		if (tmpInstance.PendingCommit)
 		{
 			clearTimeout(tmpInstance.PendingCommit);
@@ -1822,7 +1967,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 		let tmpKey = pFocusKey;
 		if (this.focusEditor(pInstance, tmpKey))
 		{
-			let tmpSlot = this._getSlotElement(pInstance.Input);
+			let tmpSlot = this._getSlotElement(pInstance);
 			let tmpEditor = tmpSlot ? tmpSlot.querySelector(`[data-pict-viz-editor="${tmpKey}"]`) : null;
 			if (tmpEditor && (typeof tmpEditor.select === 'function'))
 			{
@@ -1836,13 +1981,26 @@ class PictInputVisualization extends libPictSectionInputExtension
 	// ------------------------------------------------------------------
 
 	/**
-	 * Find the DOM element of a form input by its descriptor hash, in any section.
+	 * Find the DOM element of a form input by its descriptor hash, in any section (or, for a drawing
+	 * in a record set row, the field of that row).
 	 *
 	 * @param {string} pInputHash - The descriptor hash.
+	 * @param {VisualizationInstance} [pInstance] - The drawing asking.
 	 * @returns {any} The element, or null.
 	 */
-	findInputElement(pInputHash)
+	findInputElement(pInputHash, pInstance)
 	{
+		if (pInstance && pInstance.Row && pInstance.View && (typeof pInstance.View.getGroup === 'function'))
+		{
+			// A drawing in a record set row edits that row's fields.
+			let tmpGroup = pInstance.View.getGroup(pInstance.Row.GroupIndex);
+			let tmpColumn = (tmpGroup && (typeof pInstance.View.getTabularRecordInputByHash === 'function')) ? pInstance.View.getTabularRecordInputByHash(tmpGroup.Hash, pInputHash) : null;
+			if (tmpColumn && tmpColumn.Macro && tmpColumn.Macro.HTMLSelectorTabular)
+			{
+				let tmpRowElements = this.pict.ContentAssignment.getElement(`${tmpColumn.Macro.HTMLSelectorTabular}[data-i-index="${pInstance.Row.RowIndex}"]`);
+				return (tmpRowElements && (tmpRowElements.length > 0)) ? tmpRowElements[0] : null;
+			}
+		}
 		let tmpViews = this.pict.views || {};
 		for (const tmpViewHash of Object.keys(tmpViews))
 		{
@@ -1904,7 +2062,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 					{
 						continue;
 					}
-					let tmpElement = this.findInputElement(tmpKeys[i].Input);
+					let tmpElement = this.findInputElement(tmpKeys[i].Input, tmpInstance);
 					if (tmpElement && ((tmpElement === pTarget) || ((typeof tmpElement.contains === 'function') && tmpElement.contains(pTarget))))
 					{
 						tmpActiveKey = tmpKeys[i].Key;
@@ -1948,7 +2106,8 @@ class PictInputVisualization extends libPictSectionInputExtension
 	}
 
 	/**
-	 * Visualizations inside tabular rows and record sets are not supported yet.
+	 * A drawing in a tabular row or record set entry: one instance per row, whose form-relative
+	 * addresses resolve against that row's record.
 	 *
 	 * @param {Object} pView - The view object.
 	 * @param {Object} pGroup - The group definition object.
@@ -1961,12 +2120,53 @@ class PictInputVisualization extends libPictSectionInputExtension
 	 */
 	onInputInitializeTabular(pView, pGroup, pInput, pValue, pHTMLSelector, pRowIndex, pTransactionGUID)
 	{
-		if (!this._warnedTabular)
+		let tmpInstance = this._trackInstance(pView, pInput, pValue, pGroup, pRowIndex);
+		tmpInstance.LastMarkup = null;
+		this.renderInstance(tmpInstance);
+		if (tmpInstance.LastContext && tmpInstance.LastContext.RegionState.Keys.some((pKey) => pKey.Input))
 		{
-			this._warnedTabular = true;
-			this.log.error(`[${PROVIDER_HASH}] The Visualization input type does not support tabular rows or record sets yet; [${pInput && pInput.Hash}] will not render there.`);
+			this._installFocusTracking();
 		}
 		return super.onInputInitializeTabular(pView, pGroup, pInput, pValue, pHTMLSelector, pRowIndex, pTransactionGUID);
+	}
+
+	/**
+	 * @param {Object} pView - The view object.
+	 * @param {Object} pGroup - The group definition object.
+	 * @param {Object} pInput - The input object.
+	 * @param {any} pValue - The value to marshal.
+	 * @param {string} pHTMLSelector - The HTML selector.
+	 * @param {number} pRowIndex - The row index.
+	 * @param {string} pTransactionGUID - The transaction GUID for the event dispatch.
+	 * @returns {boolean} The result of the base hook.
+	 */
+	onDataMarshalToFormTabular(pView, pGroup, pInput, pValue, pHTMLSelector, pRowIndex, pTransactionGUID)
+	{
+		let tmpInstance = this._trackInstance(pView, pInput, pValue, pGroup, pRowIndex);
+		this.renderInstance(tmpInstance);
+		return super.onDataMarshalToFormTabular(pView, pGroup, pInput, pValue, pHTMLSelector, pRowIndex, pTransactionGUID);
+	}
+
+	/**
+	 * Rows were reordered: the slot for a row index now shows another record, so repaint it outright.
+	 *
+	 * @param {Object} pView - The view object.
+	 * @param {Object} pGroup - The group definition object.
+	 * @param {Object} pInput - The input object.
+	 * @param {any} pValue - The value to display.
+	 * @param {string} pHTMLSelector - The HTML selector.
+	 * @param {number} pRowIndex - The row index.
+	 * @param {string} pTransactionGUID - The transaction GUID for the event dispatch.
+	 * @returns {boolean} True.
+	 */
+	onTabularRowReorderRepaintTabular(pView, pGroup, pInput, pValue, pHTMLSelector, pRowIndex, pTransactionGUID)
+	{
+		let tmpInstance = this._trackInstance(pView, pInput, pValue, pGroup, pRowIndex);
+		tmpInstance.LastMarkup = null;
+		tmpInstance.ActiveKey = null;
+		tmpInstance.FocusKey = null;
+		this.renderInstance(tmpInstance);
+		return super.onTabularRowReorderRepaintTabular(pView, pGroup, pInput, pValue, pHTMLSelector, pRowIndex, pTransactionGUID);
 	}
 
 	/**

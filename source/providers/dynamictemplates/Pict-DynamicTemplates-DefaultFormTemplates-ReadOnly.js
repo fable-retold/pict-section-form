@@ -199,6 +199,18 @@ Glug glug glug Oo... -->
 `
 		},
 		{
+			"HashPostfix": "-TabularTemplate-Begin-Input-InputType-Visualization",
+			"DefaultInputExtensions": ["Pict-Input-Visualization"],
+			"Template": /*HTML*/`
+					<!-- InputType Visualization {~D:Record.Hash~} {~D:Record.DataType~} -->
+					<input type="hidden" {~D:Record.Macro.HTMLName~} {~D:Record.Macro.InformaryTabular~} `
+		},
+		{
+			"HashPostfix": "-TabularTemplate-End-Input-InputType-Visualization",
+			"Template": /*HTML*/` value="">
+					<div {~D:Record.Macro.ControlAttr~} id="DISPLAY-FOR-TABULAR-{~D:Record.Macro.RawHTMLID~}-{~D:Context[2].Key~}" class="pict-viz" data-pict-viz-mode="static"></div>`
+		},
+		{
 			"HashPostfix": "-Template-Input-InputType-ObjectEditor",
 			"DefaultInputExtensions": ["Pict-Input-ObjectEditor"],
 			"Template": /*HTML*/`

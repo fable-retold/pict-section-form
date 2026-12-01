@@ -289,5 +289,10 @@ module.exports = /*css*/`
 	{
 		max-height: var(--pict-viz-print-max-height);
 	}
+	.pict-viz-svg[style*="--pict-viz-print-height"]
+	{
+		max-height: var(--pict-viz-print-height) !important;
+		max-width: var(--pict-viz-print-width) !important;
+	}
 }
 `;

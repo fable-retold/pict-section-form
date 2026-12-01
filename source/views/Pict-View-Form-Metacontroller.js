@@ -1020,17 +1020,18 @@ class PictFormMetacontroller extends libPictViewClass
 		 *
 		 * @param {any} pTemplate - The configured template.
 		 * @param {Array<string>} [pExtraRoots] - Further prefixes that resolve against the marshal destination.
+		 * @param {boolean} [pWithoutRecordData] - Record.Data is not the marshal destination here (it is nested under a root).
 		 *
 		 * @return {any} The template, with local addresses nested into this injection.
 		 */
-		const rewriteTemplateAddresses = (pTemplate, pExtraRoots) =>
+		const rewriteTemplateAddresses = (pTemplate, pExtraRoots, pWithoutRecordData) =>
 		{
 			if (typeof(pTemplate) !== 'string')
 			{
 				return pTemplate;
 			}
 			const tmpMarshalDestination = this.viewMarshalDestination;
-			const tmpTemplateRoots = [ 'Record.Data.' ].concat(Array.isArray(pExtraRoots) ? pExtraRoots : []);
+			const tmpTemplateRoots = (pWithoutRecordData ? [] : [ 'Record.Data.' ]).concat(Array.isArray(pExtraRoots) ? pExtraRoots : []);
 			if (tmpMarshalDestination)
 			{
 				tmpTemplateRoots.push(`${tmpMarshalDestination}.`);
@@ -1086,6 +1087,20 @@ class PictFormMetacontroller extends libPictViewClass
 			{
 				return;
 			}
+			// Under a Root, every form-relative address (and Record.Data in templates) is relative to it:
+			// only the Root itself, and absolute AppData addresses, name something of the manifest.
+			const tmpRoot = ((typeof(pVisualization.Root) === 'string') && (pVisualization.Root.trim().length > 0)) ? pVisualization.Root : null;
+			if (tmpRoot)
+			{
+				let tmpRewrittenRoot = rewriteFormAddress(tmpRoot);
+				// A Root is usually an object holding fields rather than a field: it is ours when it holds any.
+				if ((tmpRewrittenRoot === tmpRoot) && !tmpRoot.startsWith('AppData.') && Object.keys(tmpAddressTranslation).some((pAddress) => pAddress.startsWith(`${tmpRoot}.`)))
+				{
+					tmpRewrittenRoot = `${tmpUUID}.${tmpRoot}`;
+				}
+				pVisualization.Root = tmpRewrittenRoot;
+			}
+			const rewriteScopedAddress = tmpRoot ? ((pAddress) => (((typeof(pAddress) === 'string') && pAddress.startsWith('AppData.')) ? rewriteAbsoluteAddress(pAddress) : pAddress)) : rewriteFormAddress;
 			const tmpVariantMap = (pVisualization.Variants && (typeof(pVisualization.Variants) === 'object') && pVisualization.Variants.Map && (typeof(pVisualization.Variants.Map) === 'object')) ? pVisualization.Variants.Map : {};
 			const tmpConfigurations = [ pVisualization ].concat(Object.values(tmpVariantMap).filter((pVariant) => pVariant && (typeof(pVariant) === 'object')));
 
@@ -1103,14 +1118,14 @@ class PictFormMetacontroller extends libPictViewClass
 			const tmpTemplateHashPattern = (tmpTemplateHashes.length > 0) ? new RegExp(`(\\{~[A-Za-z]+:)(${tmpTemplateHashes.map(escapeRegExp).join('|')})(?=[:~])`, 'g') : null;
 			const rewriteVisualizationTemplate = (pTemplate) =>
 			{
-				let tmpTemplate = rewriteTemplateAddresses(pTemplate, [ 'Viz.Data.' ]);
+				let tmpTemplate = tmpRoot ? rewriteTemplateAddresses(pTemplate, [ 'Record.Form.' ], true) : rewriteTemplateAddresses(pTemplate, [ 'Viz.Data.', 'Record.Form.' ]);
 				if (tmpTemplateHashPattern && (typeof(tmpTemplate) === 'string'))
 				{
 					tmpTemplate = tmpTemplate.replace(tmpTemplateHashPattern, (pMatch, pTag, pHash) => `${pTag}${tmpTemplateHashTranslation[pHash]}`);
 				}
 				return tmpTemplate;
 			};
-			const rewriteSourceList = (pSources) => (Array.isArray(pSources) ? pSources.map(rewriteFormAddress) : pSources);
+			const rewriteSourceList = (pSources) => (Array.isArray(pSources) ? pSources.map(rewriteScopedAddress) : pSources);
 
 			for (const tmpConfiguration of tmpConfigurations)
 			{
@@ -1134,13 +1149,13 @@ class PictFormMetacontroller extends libPictViewClass
 					}
 					if (tmpGeometry.From)
 					{
-						tmpGeometry.From = rewriteFormAddress(tmpGeometry.From);
+						tmpGeometry.From = rewriteScopedAddress(tmpGeometry.From);
 						continue;
 					}
 					tmpGeometry.Point = rewriteSourceList(tmpGeometry.Point);
 					tmpGeometry.Start = rewriteSourceList(tmpGeometry.Start);
 					tmpGeometry.End = rewriteSourceList(tmpGeometry.End);
-					tmpGeometry.Vertices = rewriteFormAddress(tmpGeometry.Vertices);
+					tmpGeometry.Vertices = rewriteScopedAddress(tmpGeometry.Vertices);
 				}
 				for (const tmpEntry of [].concat(Array.isArray(tmpConfiguration.Layers) ? tmpConfiguration.Layers : [], Array.isArray(tmpConfiguration.Panels) ? tmpConfiguration.Panels : []))
 				{
@@ -1152,7 +1167,7 @@ class PictFormMetacontroller extends libPictViewClass
 					{
 						if (tmpEntry[tmpAddressProperty])
 						{
-							tmpEntry[tmpAddressProperty] = rewriteFormAddress(tmpEntry[tmpAddressProperty]);
+							tmpEntry[tmpAddressProperty] = rewriteScopedAddress(tmpEntry[tmpAddressProperty]);
 						}
 					}
 					if (tmpEntry.Template)
@@ -1178,7 +1193,7 @@ class PictFormMetacontroller extends libPictViewClass
 				{
 					if (tmpRegions.KeysAddress)
 					{
-						tmpRegions.KeysAddress = rewriteFormAddress(tmpRegions.KeysAddress);
+						tmpRegions.KeysAddress = rewriteScopedAddress(tmpRegions.KeysAddress);
 					}
 					if (tmpRegions.LabelTemplate)
 					{
@@ -1191,16 +1206,16 @@ class PictFormMetacontroller extends libPictViewClass
 						{
 							continue;
 						}
-						tmpKey.Address = rewriteFormAddress(tmpKey.Address);
-						tmpKey.StatusAddress = rewriteFormAddress(tmpKey.StatusAddress);
+						tmpKey.Address = rewriteScopedAddress(tmpKey.Address);
+						tmpKey.StatusAddress = rewriteScopedAddress(tmpKey.StatusAddress);
 						tmpKey.Input = translateHashReference(tmpKey.Input, tmpHashTranslation);
 					}
 				}
 			}
 			if (pVisualization.Variants && (typeof(pVisualization.Variants) === 'object'))
 			{
-				pVisualization.Variants.Address = rewriteFormAddress(pVisualization.Variants.Address);
-				pVisualization.Variants.MapAddress = rewriteFormAddress(pVisualization.Variants.MapAddress);
+				pVisualization.Variants.Address = rewriteScopedAddress(pVisualization.Variants.Address);
+				pVisualization.Variants.MapAddress = rewriteScopedAddress(pVisualization.Variants.MapAddress);
 			}
 		};
 

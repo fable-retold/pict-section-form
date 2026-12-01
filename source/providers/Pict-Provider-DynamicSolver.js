@@ -438,6 +438,7 @@ class PictDynamicSolver extends libPictProvider
 				{
 					let tmpRecord = tmpRecordSet[l];
 					tmpSolver.ResultsObject = {};
+					this.pict.providers.DynamicFormSolverBehaviors.activeRecordSetRecord = tmpRecord;
 					let tmpSolutionValue = tmpView.fable.ExpressionParser.solve(tmpSolver.Expression, tmpRecord, tmpSolver.ResultsObject, tmpGroup.supportingManifest, tmpRecord);
 					if (this.pict.LogNoisiness > 1)
 					{
@@ -452,6 +453,7 @@ class PictDynamicSolver extends libPictProvider
 				{
 					let tmpRecord = tmpRecordSet[tmpRecordSetKeys[l]];
 					tmpSolver.ResultsObject = {};
+					this.pict.providers.DynamicFormSolverBehaviors.activeRecordSetRecord = tmpRecord;
 					let tmpSolutionValue = tmpView.fable.ExpressionParser.solve(tmpSolver.Expression, tmpRecord, tmpSolver.ResultsObject, tmpGroup.supportingManifest, tmpRecord);
 					if (this.pict.LogNoisiness > 1)
 					{
@@ -459,6 +461,7 @@ class PictDynamicSolver extends libPictProvider
 					}
 				}
 			}
+			this.pict.providers.DynamicFormSolverBehaviors.activeRecordSetRecord = null;
 			tmpSolverReultsMap.ExecutedSolvers.push(tmpSolver);
 			tmpSolver.EndTimeStamp = Date.now();
 		}
