@@ -346,7 +346,14 @@ declare class PictDynamicFormsSolverBehaviors extends libPictProvider {
      * @param {string} pHash - The hash to resolve from the global form data.
      * @returns {any} The value at the hash, or undefined if not found.
      */
-    getGlobalFormData(pHash: string): any;
+    /**
+     * The region summary of a Visualization input; see Pict-Input-Visualization getRegionSummary.
+     *
+     * @param {string} pInputHash - The Visualization input's hash.
+     * @returns {Record<string, any>|undefined} The summary.
+     */
+    getVisualizationRegions(pInputHash: string): Record<string, any> | undefined;
+    getGlobalFormData(pHash: any): any;
     /**
      * Resolves a value from the global form data by manyfest address,
      * using the global manyfest from the metacontroller and the viewMarshalDestination.

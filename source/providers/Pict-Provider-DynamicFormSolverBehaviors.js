@@ -169,6 +169,7 @@ class PictDynamicFormsSolverBehaviors extends libPictProvider
 
 		// Scope data access functions for cross-section and global data resolution
 		this.addSolverFunction(pExpressionParser, 'getglobalformdata', 'fable.providers.DynamicFormSolverBehaviors.getGlobalFormData', 'Gets a value from the global form data by hash.');
+		this.addSolverFunction(pExpressionParser, 'visualizationregions', 'fable.providers.DynamicFormSolverBehaviors.getVisualizationRegions', 'Gets the region summary (Result, Fail, Missing, Failed, ...) of a Visualization input by hash.', [0]);
 		this.addSolverFunction(pExpressionParser, 'resolveglobalformdata', 'fable.providers.DynamicFormSolverBehaviors.resolveGlobalFormData', 'Resolves a value from the global form data by manyfest address.');
 		this.addSolverFunction(pExpressionParser, 'getsectionformdata', 'fable.providers.DynamicFormSolverBehaviors.getSectionFormData', 'Gets a value from a specific section by hash or address.', [0]);
 		this.addSolverFunction(pExpressionParser, 'getsectiontabularformdata', 'fable.providers.DynamicFormSolverBehaviors.getSectionTabularFormData', 'Gets a value from a specific tabular section row by hash or address.', [0, 1]);
@@ -1293,6 +1294,24 @@ class PictDynamicFormsSolverBehaviors extends libPictProvider
 	 * @param {string} pHash - The hash to resolve from the global form data.
 	 * @returns {any} The value at the hash, or undefined if not found.
 	 */
+	/**
+	 * The region summary of a Visualization input; see Pict-Input-Visualization getRegionSummary.
+	 *
+	 * @param {string} pInputHash - The Visualization input's hash.
+	 * @returns {Record<string, any>|undefined} The summary.
+	 */
+	getVisualizationRegions(pInputHash)
+	{
+		const tmpProvider = this.pict.providers['Pict-Input-Visualization'];
+		if (!tmpProvider || (typeof tmpProvider.getRegionSummary !== 'function'))
+		{
+			this.log.warn('getVisualizationRegions: the Visualization input provider is not registered.');
+			return undefined;
+		}
+		const tmpSummary = tmpProvider.getRegionSummary(pInputHash);
+		return tmpSummary ? tmpSummary : undefined;
+	}
+
 	getGlobalFormData(pHash)
 	{
 		if (!this.pict.views.PictFormMetacontroller)

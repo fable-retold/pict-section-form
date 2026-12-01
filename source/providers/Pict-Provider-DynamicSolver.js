@@ -21,6 +21,7 @@ const libInputChart = require('./inputs/Pict-Provider-Input-Chart.js');
 const libInputTabularTriggerGroup = require('./inputs/Pict-Provider-Input-TabularTriggerGroup.js');
 const libInputObjectEditor = require('./inputs/Pict-Provider-Input-ObjectEditor.js');
 const libInputFacetFilter = require('./inputs/Pict-Provider-Input-FacetFilter.js');
+const libInputVisualization = require('./inputs/Pict-Provider-Input-Visualization.js');
 
 /** @type {Record<string, any>} */
 const _DefaultProviderConfiguration = (
@@ -86,6 +87,7 @@ class PictDynamicSolver extends libPictProvider
 		this.pict.addProviderSingleton('Pict-Input-TabularTriggerGroup', libInputTabularTriggerGroup.default_configuration, libInputTabularTriggerGroup);
 		this.pict.addProviderSingleton('Pict-Input-ObjectEditor', libInputObjectEditor.default_configuration, libInputObjectEditor);
 		this.pict.addProviderSingleton('Pict-Input-FacetFilter', libInputFacetFilter.default_configuration, libInputFacetFilter);
+		this.pict.addProviderSingleton('Pict-Input-Visualization', libInputVisualization.default_configuration, libInputVisualization);
 	}
 
 	logSolveOutcome(pSolveOutcome)

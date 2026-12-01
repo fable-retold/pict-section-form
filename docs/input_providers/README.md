@@ -23,6 +23,7 @@ behavior for different data types and interaction patterns.
 | 014 | [RichText](014-rich-text.md) | RichText | Markdown editor (edit) + rendered markdown (view); pluggable image uploader |
 | 015 | [Diagram](015-diagram.md) | Diagram | Excalidraw (edit) + inline themed SVG (view); themeify on save |
 | 016 | [FacetFilter](016-facet-filter.md) | (any select) | Dropdowns over one shared record list, each narrowed by the others (row-scoped in tables) |
+| 017 | [Visualization](017-visualization.md) | Visualization | Interactive drawings: SVG/image basis, template overlays, scales, click/drag input, bound regions |
 
 ## Provider Categories
 
@@ -63,6 +64,7 @@ Handle multi-section/multi-group navigation:
 Display data graphically:
 
 - **[Chart](009-chart.md)** - Chart.js integration
+- **[Visualization](017-visualization.md)** - Interactive, data-bound drawings with click and drag input
 
 ### Editable Rich Providers
 

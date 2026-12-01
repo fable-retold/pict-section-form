@@ -71,6 +71,15 @@ A full fledged application built in the framework, using the tools
 as intended by design.  Multiple grids, math and data persistence
 in the browser.
 
+### Visualization Form
+
+A bookstore workbench with four drawings bound to one form, all using
+the Visualization input type: a timeline with a draggable goal and a
+solver-driven projection, a thermometer, a three-part composition chart
+(click or drag to set the mix), and a PNG floor plan whose shelves are
+coloured against their capacity. Switches between editable, read-only
+and print.  See docs/examples/visualization_form/README.md.
+
 ## Cheat List of Examples for Scripting and Joy
 
 ```
@@ -83,4 +92,5 @@ section_visibility
 simple_form
 simple_table
 simple_table_from_object
+visualization_form
 ```

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>Visualization Form - Pict Example</title>
+		<!-- PICT Dynamic View CSS Container -->
+		<style id="PICT-CSS"></style>
+		<style>
+			*, *::before, *::after { box-sizing: border-box; }
+			body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #f4f1ea; color: #23303b; }
+
+			.pict-example-header { display: flex; align-items: stretch; background: #23303b; border-bottom: 3px solid #c8664a; }
+			.pict-example-badge { background: #c8664a; color: #fff; padding: 0.6rem 1rem; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; display: flex; align-items: center; }
+			.pict-example-app-name { padding: 0.6rem 1rem; color: #f4f1ea; font-size: 1.1rem; font-weight: 600; display: flex; align-items: center; }
+			.pict-example-actions { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; padding: 0 1rem; }
+			.pict-example-actions button { background: transparent; color: #f4f1ea; border: 1px solid #6f7d88; border-radius: 4px; padding: 0.35rem 0.8rem; font-size: 0.8rem; cursor: pointer; }
+			.pict-example-actions button:hover { border-color: #f4f1ea; }
+
+			.pict-example-content { padding: 1.5rem; max-width: 1200px; margin: 0 auto; }
+			#Pict-Form-Container { background: #fff; border: 1px solid #d9d2c3; border-top: 4px solid #c8664a; border-radius: 6px; padding: 1.25rem; }
+			#Pict-Form-Container h2 { margin-top: 1.5rem; border-bottom: 1px solid #e8e2d6; padding-bottom: 0.3rem; }
+			#Pict-Form-Container input[type="text"], #Pict-Form-Container input[type="number"], #Pict-Form-Container select { border: 1px solid #d4cbb8; background: #fffdf9; padding: 0.4rem 0.55rem; border-radius: 4px; font-size: 0.9rem; width: 100%; }
+			#Pict-Form-Container input:focus { outline: none; border-color: #c8664a; box-shadow: 0 0 0 2px rgba(200,102,74,0.18); }
+			#Pict-Form-Container table { width: 100%; border-collapse: collapse; }
+			#Pict-Form-Container th { background: #23303b; color: #f4f1ea; padding: 0.4rem 0.6rem; text-align: left; font-size: 0.8rem; }
+			#Pict-Form-Container td { padding: 0.35rem 0.6rem; border-bottom: 1px solid #ece6da; font-size: 0.85rem; }
+
+			/* The drawings' own look: the provider supplies structure and status colours, the app supplies these. */
+			/* The halo matches the plot background, so labels read as sitting on a subtle chip of it. */
+			.pict-viz { margin: 0.25rem 0 0.75rem 0; --pict-viz-halo: #ffffff; }
+			.pict-viz-svg { background: #faf7f1; border: 1px solid #e6dfd1; border-radius: 6px; }
+			.bookstore-plot { fill: #ffffff; stroke: none; }
+			.bookstore-alert { background: #fdeaea; border: 1px solid #c53030; color: #8f1f1f; padding: 0.5em 0.75em; border-radius: 6px; }
+			.pict-viz-panel { color: #4a5663; }
+			.bookstore-axis { stroke: #6b7280; stroke-width: 1.5; }
+			.bookstore-grid { stroke: #9aa3ad; stroke-width: 0.8; stroke-opacity: 0.45; }
+			.bookstore-tick { font-size: 15px; fill: #4a5663; }
+			.bookstore-axis-title { font-size: 15px; fill: #4a5663; }
+			.bookstore-milestone { stroke: #8a6d3b; stroke-width: 1.2; stroke-dasharray: 3 5; }
+			.bookstore-milestone-label { font-size: 14px; fill: #6b5320; }
+			.bookstore-progress { fill: none; stroke: #23303b; stroke-width: 3; stroke-linejoin: round; }
+			.bookstore-week { fill: #23303b; stroke: #fff; stroke-width: 2; }
+			.bookstore-week-selected { fill: none; stroke: #c8664a; stroke-width: 3; pointer-events: none; }
+			.bookstore-goal { stroke: #c8664a; stroke-width: 2.5; }
+			.bookstore-goal-label { font-size: 15px; font-weight: 700; fill: #a4472e; }
+			.bookstore-goal-handle { fill: #c8664a; stroke: #fff; stroke-width: 2; }
+			/* Lines and fills use a lighter tone than the text that labels them, so a label never blends into its own line. */
+			.bookstore-projection { stroke-width: 2.5; stroke-dasharray: 8 6; fill: none; }
+			.bookstore-projection-end { stroke: #ffffff; stroke-width: 2; }
+			.bookstore-projection-label { font-size: 15px; font-weight: 700; }
+			.bookstore-pace-ontrack, .bookstore-pace-reached { stroke: #4c9a6f; fill: #4c9a6f; }
+			.bookstore-pace-behind { stroke: #d65c5c; fill: #d65c5c; }
+			.bookstore-pace-text-ontrack, .bookstore-pace-text-reached { fill: #1f5f3f; }
+			.bookstore-pace-text-behind { fill: #9b1c1c; }
+			.bookstore-banner rect { stroke-width: 1.5; }
+			.bookstore-banner text { font-size: 16px; font-weight: 700; }
+			.bookstore-banner-good rect { fill: #e3f4e8; stroke: #2f855a; }
+			.bookstore-banner-good text { fill: #1f5f3f; }
+			.bookstore-banner-warn rect { fill: #fdeaea; stroke: #c53030; }
+			.bookstore-banner-warn text { fill: #8f1f1f; }
+			.bookstore-tube { fill: #fffdf9; stroke: #6b7280; stroke-width: 2; }
+			.bookstore-bulb { stroke: #ffffff; stroke-width: 3; }
+			.bookstore-bulb-label { fill: #fff; font-size: 17px; font-weight: 700; }
+			.bookstore-fill { stroke: none; }
+			.bookstore-thermo-mark { font-size: 15px; fill: #2f3a45; }
+			.bookstore-zone { stroke: #ffffff; stroke-width: 2; }
+			.bookstore-zone-current { fill: none; stroke: #23303b; stroke-width: 3; stroke-opacity: 0.8; stroke-linejoin: round; pointer-events: none; }
+			.bookstore-zone-label { font-size: 22px; font-weight: 700; fill: #2b2a27; pointer-events: none; }
+			.bookstore-trail { fill: none; stroke: #6b7280; stroke-width: 1.5; stroke-dasharray: 4 4; pointer-events: none; }
+			.bookstore-edition { fill: #6b7280; stroke: #fff; stroke-width: 2; }
+			.bookstore-edition-label { font-size: 15px; font-weight: 600; fill: #2f3a45; pointer-events: none; }
+			.bookstore-compare { stroke: #c8664a; stroke-width: 3; pointer-events: none; }
+			.bookstore-arrowhead { fill: #c8664a; }
+			.bookstore-sample { fill: #c8664a; stroke: #fff; stroke-width: 3; }
+			.bookstore-sample-dot { fill: #fff; pointer-events: none; }
+			.bookstore-print-table td, .bookstore-print-table th { border: 1px solid #999; }
+			.bookstore-status-fail td { color: #8f1f1f; font-weight: 700; }
+
+			@media print
+			{
+				.pict-example-header { display: none; }
+				.pict-example-content { padding: 0; }
+				#Pict-Form-Container { border: none; padding: 0; }
+				.pict-viz-svg { border: none; background: none; }
+				.bookstore-banner-warn rect { fill: none; }
+			}
+		</style>
+		<script src="./pict.js" type="text/javascript"></script>
+		<script type="text/javascript">Pict.safeOnDocumentReady(() => { Pict.safeLoadPictApplication(VisualizationForm, 1)});</script>
+	</head>
+	<body>
+		<div class="pict-example-header">
+			<div class="pict-example-badge">Pict Example</div>
+			<div class="pict-example-app-name">Bookstore visual workbench</div>
+			<div class="pict-example-actions">
+				<button type="button" onclick="_Pict.PictApplication.showEditable()">Editable</button>
+				<button type="button" onclick="_Pict.PictApplication.showReadOnly()">Read-only</button>
+				<button type="button" onclick="window.print()">Print</button>
+			</div>
+		</div>
+		<div class="pict-example-content">
+			<div id="Pict-Form-Container"></div>
+		</div>
+		<script src="./visualization_form.js" type="text/javascript"></script>
+	</body>
+</html>

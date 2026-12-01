@@ -331,6 +331,16 @@ Glug glug glug Oo... -->
 `
 		},
 		{
+			"HashPostfix": "-Template-Input-InputType-Visualization",
+			"DefaultInputExtensions": ["Pict-Input-Visualization"],
+			"Template": /*HTML*/`
+					<!-- InputType Visualization {~D:Record.Hash~} {~D:Record.DataType~} -->
+					<input type="hidden" {~D:Record.Macro.InputFullProperties~} {~D:Record.Macro.InputChangeHandler~} value="">
+					<span>{~D:Record.Name~}:</span>
+					<div {~D:Record.Macro.ControlAttr~} id="DISPLAY-FOR-{~D:Record.Macro.RawHTMLID~}" class="pict-viz" data-pict-viz-mode="interactive" onclick="{~P~}.providers['Pict-Input-Visualization'].onClick(event, '{~D:Record.Hash~}')" onpointerdown="{~P~}.providers['Pict-Input-Visualization'].onPointerDown(event, '{~D:Record.Hash~}')" onpointermove="{~P~}.providers['Pict-Input-Visualization'].onPointerMove(event, '{~D:Record.Hash~}')" onpointerup="{~P~}.providers['Pict-Input-Visualization'].onPointerUp(event, '{~D:Record.Hash~}')" onpointercancel="{~P~}.providers['Pict-Input-Visualization'].onPointerUp(event, '{~D:Record.Hash~}')" onkeydown="{~P~}.providers['Pict-Input-Visualization'].onKeyDown(event, '{~D:Record.Hash~}')"></div>
+`
+		},
+		{
 			"HashPostfix": "-Template-Input-InputType-ObjectEditor",
 			"DefaultInputExtensions": ["Pict-Input-ObjectEditor"],
 			"Template": /*HTML*/`
@@ -568,6 +578,19 @@ Glug glug glug Oo... -->
 					<label class="pict-form-label">{~D:Record.Name~}</label>
 					<span>{~D:Record.PictForm.ExtraDescription~}</span>
 					<div {~D:Record.Macro.ControlAttr~} id="DISPLAY-FOR-{~D:Record.Macro.RawHTMLID~}" class="pict-section-form-diagram"></div>
+				</div>
+`
+		},
+		{
+			"HashPostfix": "-VerticalTemplate-Input-InputType-Visualization",
+			"DefaultInputExtensions": ["Pict-Input-Visualization"],
+			"Template": /*HTML*/`
+					<!-- InputType Visualization {~D:Record.Hash~} {~D:Record.DataType~} -->
+				<div class="pict-form-vertical-input">
+					<input type="hidden" {~D:Record.Macro.InputFullProperties~} {~D:Record.Macro.InputChangeHandler~} value="">
+					<label class="pict-form-label">{~D:Record.Name~}</label>
+					<span>{~D:Record.PictForm.ExtraDescription~}</span>
+					<div {~D:Record.Macro.ControlAttr~} id="DISPLAY-FOR-{~D:Record.Macro.RawHTMLID~}" class="pict-viz" data-pict-viz-mode="interactive" onclick="{~P~}.providers['Pict-Input-Visualization'].onClick(event, '{~D:Record.Hash~}')" onpointerdown="{~P~}.providers['Pict-Input-Visualization'].onPointerDown(event, '{~D:Record.Hash~}')" onpointermove="{~P~}.providers['Pict-Input-Visualization'].onPointerMove(event, '{~D:Record.Hash~}')" onpointerup="{~P~}.providers['Pict-Input-Visualization'].onPointerUp(event, '{~D:Record.Hash~}')" onpointercancel="{~P~}.providers['Pict-Input-Visualization'].onPointerUp(event, '{~D:Record.Hash~}')" onkeydown="{~P~}.providers['Pict-Input-Visualization'].onKeyDown(event, '{~D:Record.Hash~}')"></div>
 				</div>
 `
 		},

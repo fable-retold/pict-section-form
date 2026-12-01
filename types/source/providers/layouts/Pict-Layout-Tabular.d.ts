@@ -139,6 +139,53 @@ declare class TabularLayout extends libPictSectionGroupLayout {
         HeaderLabel: string;
     } | null;
     /**
+     * Normalize a Group.DetailRow config value.
+     *
+     * A detail row is a SECOND `<tr>` emitted directly after a record's row, spanning
+     * the full width of the table. It is how a tabular group shows something that does
+     * not fit a cell -- a free-text note, a nested breakdown, a long status paragraph --
+     * without inventing a column for it.
+     *
+     * Accepts an object `{ Template | TemplateHash, Condition, CSSClass, Enabled }`, and
+     * returns null whenever a detail row should not be emitted, so the whole feature is
+     * inert for every group that does not ask for it.
+     *
+     * - `Template` -- inline markup for the detail cell's contents. The row context is the
+     *   MTVS wrapper, so the record itself is at `Record.Value` (e.g. `{~D:Record.Value.Notes~}`).
+     * - `TemplateHash` -- the hash of an already-registered template, used instead of `Template`.
+     *   `Template` wins when both are supplied.
+     * - `Condition` -- an optional `{~TIfAbs:~}` comparison, `<address>^<operator>^<value>`,
+     *   evaluated per row. Omit it to emit the detail row for every record.
+     *
+     *   Prefer `Record.Value.Notes^LNGT^0` for "render only when there is something to show".
+     *   The obvious-looking `Record.Value.Notes^!=^` does NOT mean that: `!=` is JavaScript
+     *   loose inequality, and both `undefined != ''` and `null != ''` are TRUE, so a record
+     *   that never set the field gets an empty detail row. `LNGT` (length-greater-than) reads
+     *   the length of a string or array and is false for everything else, which is the test
+     *   that was actually intended.
+     *
+     *   `LNGT` against a null needs pict >= 1.0.403. `typeof null === 'object'`, so older
+     *   builds read `null.length` and threw; the caller caught it and rendered nothing, so
+     *   the row was still correctly omitted -- but it logged an error for every null value
+     *   on every render.
+     *
+     *   `Condition` is the inside of a jellyfish tag, so it may not contain one itself, nor a
+     *   colon: `{~` and `~}` would open and close the wrapper early, and `TIfAbs` splits its
+     *   own hash on `:`. Both are refused with a warning rather than silently mis-parsed.
+     *
+     * - `CSSClass` -- class placed on the detail `<tr>`. Defaults to `pict-tabular-detail-row`.
+     *   Pass an empty string for an unstyled row.
+     *
+     * @param {boolean|Object} pConfigValue
+     * @returns {{Template: string, TemplateHash: string, Condition: string, CSSClass: string}|null}
+     */
+    _normalizeDetailRowConfig(pConfigValue: boolean | any): {
+        Template: string;
+        TemplateHash: string;
+        Condition: string;
+        CSSClass: string;
+    } | null;
+    /**
      * The absolute address (within the form's marshal destination) of a selection
      * config's boolean array.
      *
@@ -466,6 +513,21 @@ declare class TabularLayout extends libPictSectionGroupLayout {
      * @returns {boolean}
      */
     resetTabularColumnVisibility(pViewHash: string, pGroupIndex: number | string): boolean;
+    /**
+     * A `<colgroup>` sizing the visible data columns as percentages of the table,
+     * in proportion to each descriptor's `PictForm.Width` (missing, zero or
+     * unparseable counts as 1, as in the Record layout). Leading non-data columns
+     * get an unsized `<col>` so the data widths line up.
+     *
+     * Returns an empty string when no visible column carries a positive Width, so
+     * tables without widths keep the browser's automatic column sizing.
+     *
+     * @param {Object} pGroup
+     * @param {Set<string>|null} pChooserHiddenSet - columns hidden by the ColumnChooser
+     * @param {number} pLeadingColumnCount - row-select, row label and left editing-control columns
+     * @returns {string}
+     */
+    _buildTabularColGroupHTML(pGroup: any, pChooserHiddenSet: Set<string> | null, pLeadingColumnCount: number): string;
     /**
      * After a mid-marshal DynamicColumns rebuild/re-render, the freshly painted table DOM
      * is empty: the enclosing onMarshalToView already ran its marshalDataToForm BEFORE this

@@ -17,6 +17,7 @@ declare const _exports: {
     };
     RichTextInput: typeof import("./providers/inputs/Pict-Provider-Input-RichText.js");
     DiagramInput: typeof import("./providers/inputs/Pict-Provider-Input-Diagram.js");
+    VisualizationInput: typeof import("./providers/inputs/Pict-Provider-Input-Visualization.js");
     themeifySVG: (pSVG: string, pPaletteOrProfile?: object) => string;
 };
 export = _exports;

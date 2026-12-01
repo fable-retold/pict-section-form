@@ -180,6 +180,24 @@ for detailed configuration options.
 }
 ```
 
+### Visualization
+
+An interactive drawing bound to the form: an SVG or image basis, template overlays, scales that place
+values into the drawing (and take clicks and drags back out), solver-driven overlays and limit-coloured
+regions. See [Visualization Input Type](input_providers/017-visualization.md).
+
+```json
+"PictForm": {
+  "InputType": "Visualization",
+  "Visualization": {
+    "ViewBox": "0 0 1000 600",
+    "Scales": { "Weeks": { "X": { "Domain": [0, 12], "Range": [80, 900] }, "Y": { "Domain": [0, 2000], "Range": [420, 30] } } },
+    "Geometry": { "Goal": { "Scale": "Weeks", "Point": [0, "Campaign.Goal"], "Draggable": true } },
+    "Layers": [ { "Type": "Template", "Template": "<line x1=\"80\" x2=\"900\" y1=\"{~D:Record.Geometry.Goal.Y~}\" y2=\"{~D:Record.Geometry.Goal.Y~}\"/>" } ]
+  }
+}
+```
+
 ### Templated
 
 Custom templated input for complex rendering needs.
@@ -346,5 +364,6 @@ Add custom classes to inputs:
 ## Related Documentation
 
 - [Chart Input Type](input_providers/009-chart.md) - Detailed chart configuration
+- [Visualization Input Type](input_providers/017-visualization.md) - Interactive, data-bound drawings
 - [Templates](Templates.md) - Customizing input appearance
 - [Solvers](Solvers.md) - Dynamic input control

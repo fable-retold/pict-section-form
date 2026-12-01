@@ -231,6 +231,51 @@
 					"Template": "<span class=\"crate-summary\">{~D:Record.Data.Width~}x{~D:AppData.Orchard.Height~}</span>"
 				}
 			},
+			"Plot":
+			{
+				"Name": "Plot",
+				"Hash": "Plot",
+				"DataType": "String",
+				"PictForm":
+				{
+					"Section": "Composed",
+					"Group": "ComposedGroup",
+					"Row": 4,
+					"InputType": "Visualization",
+					"Visualization":
+					{
+						"ViewBox": "0 0 100 100",
+						"Scales":
+						{
+							"Size": { "X": { "Domain": [ 0, "HeightMax" ], "Range": [ 0, 100 ] }, "Y": { "Domain": [ 0, "AppData.Orchard.HeightMax" ], "Range": [ 100, 0 ] } }
+						},
+						"Geometry":
+						{
+							"Corner": { "Scale": "Size", "Point": [ "Width", "AppData.Orchard.Height" ], "Draggable": true },
+							"Bars": { "Scale": "Size", "From": "Rows", "Start": [ 0, 0 ], "End": [ "Price", "Line" ] },
+							"Trace": { "Scale": "Size", "Vertices": "Rows", "VertexFields": [ "Price", "Line" ] }
+						},
+						"Templates":
+						{
+							"PlotBar": "<rect class=\"plot-bar\" width=\"{~D:Record.RectWidth~}\" data-width=\"{~D:Record.Viz.Data.Width~}\"/>"
+						},
+						"Regions":
+						{
+							"Keys": { "W": { "Address": "Width", "StatusAddress": "WideLabel", "Input": "Width" } }
+						},
+						"Layers":
+						[
+							{ "Hash": "Basis", "Type": "SVG", "Markup": "<g data-region=\"W\"><rect/></g>" },
+							{ "Hash": "Marks", "Type": "Template", "Template": "<circle class=\"plot-corner\" cx=\"{~D:Record.Geometry.Corner.X~}\" data-area=\"{~D:Record.Data.Area~}\"/>{~TS:PlotBar:Record.Geometry.Bars~}" },
+							{ "Hash": "Bonus", "Type": "Template", "VisibleWhen": "ShowExtras", "TemplateHash": "PlotBar" }
+						],
+						"Panels":
+						[
+							{ "Hash": "Caption", "HiddenWhen": "AppData.Orchard.ShowExtras", "Template": "{~D:Record.Data.WideLabel~}" }
+						]
+					}
+				}
+			},
 			"Lookup":
 			{
 				"Name": "Lookup",

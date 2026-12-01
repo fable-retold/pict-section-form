@@ -1,0 +1,28 @@
+{
+	"name": "visualization_form",
+	"version": "1.0.0",
+	"description": "Pict-section-form Visualization InputType demo: a bookstore workbench with a linear timeline, a thermometer, a three-part composition chart and a floor plan, all bound to one form.",
+	"main": "Visualization-Form-Application.js",
+	"scripts": {
+		"start": "node Visualization-Form-Application.js",
+		"build": "npx quack build && npx quack copy"
+	},
+	"author": "steven velozo <steven@velozo.com>",
+	"license": "MIT",
+	"devDependencies": {},
+	"copyFilesSettings": {
+		"whenFileExists": "overwrite"
+	},
+	"copyFiles": [
+		{ "from": "./html/*", "to": "./dist/" },
+		{ "from": "../../node_modules/pict/dist/*", "to": "./dist/" }
+	],
+	"retold": {
+		"ExampleApplication": {
+			"Stage": true,
+			"Title": "Visualization Form Input",
+			"Summary": "A pict-section-form field whose InputType is Visualization: drawings in one coordinate system built from SVG or image layers plus pict-template overlays. Scales map form values into the drawing and back, so you can click or drag to enter data. Solver results show and hide overlays, and bound regions take their status from limits. Covers a timeline with a draggable goal, a thermometer, a three-part composition chart and a PNG floor plan with clickable shelves, in editable, read-only and print modes.",
+			"Complexity": "Advanced"
+		}
+	}
+}

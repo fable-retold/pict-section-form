@@ -46,6 +46,9 @@ module.exports.ExtensionViews = (
 module.exports.RichTextInput = require('./providers/inputs/Pict-Provider-Input-RichText.js');
 module.exports.DiagramInput  = require('./providers/inputs/Pict-Provider-Input-Diagram.js');
 
+// Interactive, data-bound drawings (SVG / image basis, template overlays, scales, regions).
+module.exports.VisualizationInput = require('./providers/inputs/Pict-Provider-Input-Visualization.js');
+
 // SVG palette → theme-CSS-variable rewriter. Re-exported so consumers can
 // theme stored SVGs without needing pict-section-excalidraw.
 module.exports.themeifySVG = require('./providers/inputs/util/Themeify-SVG.js').themeifySVG;

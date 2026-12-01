@@ -1019,17 +1019,18 @@ class PictFormMetacontroller extends libPictViewClass
 		 * Input templates render against the marshal destination, so the addresses they reference are ours.
 		 *
 		 * @param {any} pTemplate - The configured template.
+		 * @param {Array<string>} [pExtraRoots] - Further prefixes that resolve against the marshal destination.
 		 *
 		 * @return {any} The template, with local addresses nested into this injection.
 		 */
-		const rewriteTemplateAddresses = (pTemplate) =>
+		const rewriteTemplateAddresses = (pTemplate, pExtraRoots) =>
 		{
 			if (typeof(pTemplate) !== 'string')
 			{
 				return pTemplate;
 			}
 			const tmpMarshalDestination = this.viewMarshalDestination;
-			const tmpTemplateRoots = [ 'Record.Data.' ];
+			const tmpTemplateRoots = [ 'Record.Data.' ].concat(Array.isArray(pExtraRoots) ? pExtraRoots : []);
 			if (tmpMarshalDestination)
 			{
 				tmpTemplateRoots.push(`${tmpMarshalDestination}.`);
@@ -1045,6 +1046,162 @@ class PictFormMetacontroller extends libPictViewClass
 					});
 			}
 			return tmpTemplate;
+		};
+
+		/**
+		 * A form-relative configuration address (a hash or an address in the marshal destination), or an
+		 * absolute AppData address.
+		 *
+		 * @param {any} pAddress - The configured address.
+		 *
+		 * @return {any} The address, nested into this injection when the manifest owns it.
+		 */
+		const rewriteFormAddress = (pAddress) =>
+		{
+			if (typeof(pAddress) !== 'string')
+			{
+				return pAddress;
+			}
+			if (pAddress.startsWith('AppData.'))
+			{
+				return rewriteAbsoluteAddress(pAddress);
+			}
+			const tmpTranslated = this.translateManifestReference(pAddress, tmpAddressTranslation, tmpHashTranslation, tmpPrefixAddressTranslation);
+			return (tmpTranslated === null) ? pAddress : tmpTranslated;
+		};
+
+		/**
+		 * A Visualization input nests its addresses, templates and template hashes inside
+		 * PictForm.Visualization, out of reach of the flat property lists. The shape is documented in
+		 * providers/inputs/Pict-Provider-Input-Visualization.js; a property added there that can name a form
+		 * address has to be added here too. Fields of a Geometry entry with a From list are relative to the
+		 * list's rows and stay as they are. Configuration loaded from data at run time (Variants.MapAddress,
+		 * Regions.KeysAddress, MarkupAddress) is not part of the manifest and is not rewritten.
+		 *
+		 * @param {any} pVisualization - The Visualization configuration of an input.
+		 */
+		const rewriteVisualizationConfiguration = (pVisualization) =>
+		{
+			if (!pVisualization || (typeof(pVisualization) !== 'object'))
+			{
+				return;
+			}
+			const tmpVariantMap = (pVisualization.Variants && (typeof(pVisualization.Variants) === 'object') && pVisualization.Variants.Map && (typeof(pVisualization.Variants.Map) === 'object')) ? pVisualization.Variants.Map : {};
+			const tmpConfigurations = [ pVisualization ].concat(Object.values(tmpVariantMap).filter((pVariant) => pVariant && (typeof(pVariant) === 'object')));
+
+			// Author sub-templates are registered by hash, globally; each copy needs its own.
+			/** @type {Record<string, string>} */
+			const tmpTemplateHashTranslation = {};
+			for (const tmpConfiguration of tmpConfigurations)
+			{
+				for (const tmpTemplateHash of Object.keys((tmpConfiguration.Templates && (typeof(tmpConfiguration.Templates) === 'object')) ? tmpConfiguration.Templates : {}))
+				{
+					tmpTemplateHashTranslation[tmpTemplateHash] = `${tmpTemplateHash}_${tmpUUID}`;
+				}
+			}
+			const tmpTemplateHashes = Object.keys(tmpTemplateHashTranslation);
+			const tmpTemplateHashPattern = (tmpTemplateHashes.length > 0) ? new RegExp(`(\\{~[A-Za-z]+:)(${tmpTemplateHashes.map(escapeRegExp).join('|')})(?=[:~])`, 'g') : null;
+			const rewriteVisualizationTemplate = (pTemplate) =>
+			{
+				let tmpTemplate = rewriteTemplateAddresses(pTemplate, [ 'Viz.Data.' ]);
+				if (tmpTemplateHashPattern && (typeof(tmpTemplate) === 'string'))
+				{
+					tmpTemplate = tmpTemplate.replace(tmpTemplateHashPattern, (pMatch, pTag, pHash) => `${pTag}${tmpTemplateHashTranslation[pHash]}`);
+				}
+				return tmpTemplate;
+			};
+			const rewriteSourceList = (pSources) => (Array.isArray(pSources) ? pSources.map(rewriteFormAddress) : pSources);
+
+			for (const tmpConfiguration of tmpConfigurations)
+			{
+				for (const tmpScale of Object.values((tmpConfiguration.Scales && (typeof(tmpConfiguration.Scales) === 'object')) ? tmpConfiguration.Scales : {}))
+				{
+					for (const tmpAxisName of [ 'X', 'Y' ])
+					{
+						const tmpAxis = tmpScale && tmpScale[tmpAxisName];
+						if (tmpAxis && (typeof(tmpAxis) === 'object'))
+						{
+							tmpAxis.Domain = rewriteSourceList(tmpAxis.Domain);
+							tmpAxis.Range = rewriteSourceList(tmpAxis.Range);
+						}
+					}
+				}
+				for (const tmpGeometry of Object.values((tmpConfiguration.Geometry && (typeof(tmpConfiguration.Geometry) === 'object')) ? tmpConfiguration.Geometry : {}))
+				{
+					if (!tmpGeometry || (typeof(tmpGeometry) !== 'object'))
+					{
+						continue;
+					}
+					if (tmpGeometry.From)
+					{
+						tmpGeometry.From = rewriteFormAddress(tmpGeometry.From);
+						continue;
+					}
+					tmpGeometry.Point = rewriteSourceList(tmpGeometry.Point);
+					tmpGeometry.Start = rewriteSourceList(tmpGeometry.Start);
+					tmpGeometry.End = rewriteSourceList(tmpGeometry.End);
+					tmpGeometry.Vertices = rewriteFormAddress(tmpGeometry.Vertices);
+				}
+				for (const tmpEntry of [].concat(Array.isArray(tmpConfiguration.Layers) ? tmpConfiguration.Layers : [], Array.isArray(tmpConfiguration.Panels) ? tmpConfiguration.Panels : []))
+				{
+					if (!tmpEntry || (typeof(tmpEntry) !== 'object'))
+					{
+						continue;
+					}
+					for (const tmpAddressProperty of [ 'VisibleWhen', 'HiddenWhen', 'MarkupAddress', 'HrefAddress' ])
+					{
+						if (tmpEntry[tmpAddressProperty])
+						{
+							tmpEntry[tmpAddressProperty] = rewriteFormAddress(tmpEntry[tmpAddressProperty]);
+						}
+					}
+					if (tmpEntry.Template)
+					{
+						tmpEntry.Template = rewriteVisualizationTemplate(tmpEntry.Template);
+					}
+					if ((typeof(tmpEntry.TemplateHash) === 'string') && (tmpEntry.TemplateHash in tmpTemplateHashTranslation))
+					{
+						tmpEntry.TemplateHash = tmpTemplateHashTranslation[tmpEntry.TemplateHash];
+					}
+				}
+				if (tmpConfiguration.Templates && (typeof(tmpConfiguration.Templates) === 'object'))
+				{
+					const tmpRenamed = {};
+					for (const [ tmpTemplateHash, tmpTemplate ] of Object.entries(tmpConfiguration.Templates))
+					{
+						tmpRenamed[tmpTemplateHashTranslation[tmpTemplateHash]] = rewriteVisualizationTemplate(tmpTemplate);
+					}
+					tmpConfiguration.Templates = tmpRenamed;
+				}
+				const tmpRegions = tmpConfiguration.Regions;
+				if (tmpRegions && (typeof(tmpRegions) === 'object'))
+				{
+					if (tmpRegions.KeysAddress)
+					{
+						tmpRegions.KeysAddress = rewriteFormAddress(tmpRegions.KeysAddress);
+					}
+					if (tmpRegions.LabelTemplate)
+					{
+						tmpRegions.LabelTemplate = rewriteVisualizationTemplate(tmpRegions.LabelTemplate);
+					}
+					const tmpKeys = Array.isArray(tmpRegions.Keys) ? tmpRegions.Keys : Object.values((tmpRegions.Keys && (typeof(tmpRegions.Keys) === 'object')) ? tmpRegions.Keys : {});
+					for (const tmpKey of tmpKeys)
+					{
+						if (!tmpKey || (typeof(tmpKey) !== 'object'))
+						{
+							continue;
+						}
+						tmpKey.Address = rewriteFormAddress(tmpKey.Address);
+						tmpKey.StatusAddress = rewriteFormAddress(tmpKey.StatusAddress);
+						tmpKey.Input = translateHashReference(tmpKey.Input, tmpHashTranslation);
+					}
+				}
+			}
+			if (pVisualization.Variants && (typeof(pVisualization.Variants) === 'object'))
+			{
+				pVisualization.Variants.Address = rewriteFormAddress(pVisualization.Variants.Address);
+				pVisualization.Variants.MapAddress = rewriteFormAddress(pVisualization.Variants.MapAddress);
+			}
 		};
 
 		/**
@@ -1233,6 +1390,7 @@ class PictFormMetacontroller extends libPictViewClass
 					tmpPictForm[tmpTemplateProperty] = rewriteTemplateAddresses(tmpPictForm[tmpTemplateProperty]);
 				}
 			}
+			rewriteVisualizationConfiguration(tmpPictForm.Visualization);
 		}
 		if (Array.isArray(tmpManifest.ValidationSolvers))
 		{

@@ -43,6 +43,7 @@
   - [Diagram](input_providers/015-diagram.md)
 
   - [FacetFilter](input_providers/016-facet-filter.md)
+  - [Visualization](input_providers/017-visualization.md)
 
 - Examples
 
@@ -55,4 +56,5 @@
   - [Dynamic Analysis](#/page/examples/dynamic_analysis/README)
   - [RichText Form Input](#/page/examples/richtext_form/README)
   - [Diagram Form Input](#/page/examples/diagram_form/README)
+  - [Visualization Form Input](#/page/examples/visualization_form/README)
   - [Superhero Studio](#/page/examples/superhero_studio/README)
