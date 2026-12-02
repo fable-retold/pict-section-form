@@ -7,6 +7,7 @@ declare namespace _exports {
     export { evaluateLimits };
     export { rollupStatus };
     export { formatDisplay };
+    export { formatRange };
     export { formatLimitText };
     export { normalizeKeys };
     export { buildRegionState };
@@ -151,12 +152,23 @@ declare function rollupStatus(pStatuses: Array<string>): string;
  */
 declare function formatDisplay(pValue: any, pDecimals?: any): string;
 /**
- * Write a key's limits out for people ("≥ 25 cm", "≤ 80 kg", "2 – 4 kg").
+ * Write one pair of limits out for people ("≥ 25 cm", "≤ 80 kg", "2 – 4 kg").
+ *
+ * @param {any} pMin - The lower limit, if any.
+ * @param {any} pMax - The upper limit, if any.
+ * @param {string} pUnit - The unit, appended as written.
+ * @returns {string} The text, '' when neither limit is set.
+ */
+declare function formatRange(pMin: any, pMax: any, pUnit: string): string;
+/**
+ * Write a key's limits out for people ("≥ 25 cm", "≤ 80 kg", "2 – 4 kg"). A key's own `LimitText` wins. With a
+ * desired label, the desired limits follow the hard ones ("≤ 2 %, desired ≤ 1.5 %").
  *
  * @param {Record<string, any>} pKey - The key binding.
- * @returns {string} The limit text, '' when there are no hard limits.
+ * @param {string} [pDesiredLabel] - The word that introduces the desired limits; without one they are left out.
+ * @returns {string} The limit text, '' when there are no limits to show.
  */
-declare function formatLimitText(pKey: Record<string, any>): string;
+declare function formatLimitText(pKey: Record<string, any>, pDesiredLabel?: string): string;
 /**
  * Normalize the Keys of a Regions configuration into a list. Keys may be an object keyed by KEY or
  * an array of { Key, ... }.
@@ -170,7 +182,7 @@ declare function normalizeKeys(pKeys: any): Array<Record<string, any>>;
  *
  * @param {Array<Record<string, any>>} pKeys - Normalized key bindings (see normalizeKeys).
  * @param {function(string): any} fResolve - Resolves an address against the form data.
- * @param {Object} [pOptions] - { ActiveKey, Decimals, LabelText: function(RegionKeyState): string }.
+ * @param {Object} [pOptions] - { ActiveKey, Decimals, DesiredLimitLabel, LabelText: function(RegionKeyState): string }.
  * @returns {{ Keys: Array<RegionKeyState>, Regions: Record<string, { Status: string, Active: boolean, Keys: Array<RegionKeyState> }>, Summary: RegionSummary }} The state.
  */
 declare function buildRegionState(pKeys: Array<Record<string, any>>, fResolve: (arg0: string) => any, pOptions?: any): {
