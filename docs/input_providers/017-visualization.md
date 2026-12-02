@@ -203,6 +203,7 @@ Regions:
 | `StatusAddress` | A status written by a solver. It wins over limits and becomes a CSS class, so any word works. |
 | `Region` | Paint a different `data-region` (several keys can share one region; it shows the worst status, in the order fail, desired, pass, empty). |
 | `Input` | The hash of the form field that edits this key. Clicking the region focuses that field, and focusing the field highlights the region (`is-active`). |
+| `LimitText` | Replaces the limit text written from the limits. |
 | `Unit`, `Label`, `Decimals` | Display. |
 
 `Keys` can also come from data: `KeysAddress: "AppData.Catalog.Parts"`. That suits a catalog of drawings
@@ -212,6 +213,10 @@ Each bound region gets `pict-viz-region pict-viz-bound pict-viz-status-<status>`
 (key, label, value, limits), and `is-active` / `is-selected` when they apply. Each `data-label` element's
 text becomes the `LabelTemplate` (default: the bare key until there is a value, then `KEY = value unit`).
 With `Select: true`, clicking a region writes its name to the field.
+
+The limit text (in the editors, the readout table and the tooltip) shows the hard limits. Set
+`DesiredLimitLabel` on `Regions` to add the desired ones after them: with `DesiredLimitLabel: "desired"`,
+key A above reads `≤ 80 kg, desired ≤ 70 kg`.
 
 **`Editor`** (`true` or `{ Position: "Before" | "After", Title, StatusLabels }`) lists an input for
 every key of the active configuration beside the drawing, labelled with the key, label, unit and

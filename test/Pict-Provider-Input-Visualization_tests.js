@@ -229,6 +229,29 @@ suite('Visualization input type', () =>
 			Expect(tmpState.Summary).to.deep.equal({ Total: 4, Pass: 0, Desired: 1, Fail: 2, Empty: 1, Missing: 1, Failed: 'A,D', Result: 'Fail' });
 		});
 
+		test('Limit text shows desired limits only when the regions name a label for them', () =>
+		{
+			let tmpKeys = libRegions.normalizeKeys(
+				{
+					B: { Address: 'B', Max: 2, DesiredMax: 1.5, Unit: '%' },
+					W: { Address: 'W', Min: 36, DesiredMin: 48, DesiredMax: 60, Unit: ' in' },
+					O: { Address: 'O', DesiredMin: 3 },
+					T: { Address: 'T', Max: 9, LimitText: 'see sheet 2' }
+				});
+		let fLimitText = (pOptions) =>
+		{
+			let tmpByKey = {};
+			libRegions.buildRegionState(tmpKeys, () => '', pOptions).Keys.forEach((pKey) =>
+			{
+				tmpByKey[pKey.Key] = pKey.LimitText;
+			});
+			return tmpByKey;
+		};
+		Expect(fLimitText({})).to.deep.equal({ B: '≤ 2%', W: '≥ 36 in', O: '', T: 'see sheet 2' });
+		Expect(fLimitText({ DesiredLimitLabel: 'desired' })).to.deep.equal({ B: '≤ 2%, desired ≤ 1.5%', W: '≥ 36 in, desired 48 – 60 in', O: 'desired ≥ 3', T: 'see sheet 2' });
+		Expect(fLimitText({ DesiredLimitLabel: '  ' })).to.deep.equal({ B: '≤ 2%', W: '≥ 36 in', O: '', T: 'see sheet 2' });
+		});
+
 		test('buildRegionState reports Incomplete only for missing required keys, and nothing for no keys', () =>
 		{
 			let tmpState = libRegions.buildRegionState(libRegions.normalizeKeys({ A: { Address: 'A', Max: 5 }, B: { Address: 'B' } }), (pAddress) => ({ A: 3 })[pAddress]);
