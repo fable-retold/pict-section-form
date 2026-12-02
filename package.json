@@ -1,6 +1,6 @@
 {
     "name": "pict-section-form",
-    "version": "1.5.2",
+    "version": "1.5.3",
     "description": "Pict dynamic forms",
     "main": "source/Pict-Section-Form.js",
     "files": [
