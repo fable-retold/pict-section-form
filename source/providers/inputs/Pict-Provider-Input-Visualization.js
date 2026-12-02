@@ -940,6 +940,7 @@ class PictInputVisualization extends libPictSectionInputExtension
 			{
 				ActiveKey: pInstance.ActiveKey,
 				Decimals: tmpRegionsConfiguration.Decimals,
+				DesiredLimitLabel: tmpRegionsConfiguration.DesiredLimitLabel,
 				LabelText: tmpLabelTemplate ? (pKeyState) => this.pict.parseTemplate(tmpLabelTemplate, pKeyState, null, [ this ], this) : null
 			});
 		/** @type {Record<string, any>} */

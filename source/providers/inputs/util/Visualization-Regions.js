@@ -159,29 +159,55 @@ function formatDisplay(pValue, pDecimals)
 }
 
 /**
- * Write a key's limits out for people ("≥ 25 cm", "≤ 80 kg", "2 – 4 kg").
+ * Write one pair of limits out for people ("≥ 25 cm", "≤ 80 kg", "2 – 4 kg").
  *
- * @param {Record<string, any>} pKey - The key binding.
- * @returns {string} The limit text, '' when there are no hard limits.
+ * @param {any} pMin - The lower limit, if any.
+ * @param {any} pMax - The upper limit, if any.
+ * @param {string} pUnit - The unit, appended as written.
+ * @returns {string} The text, '' when neither limit is set.
  */
-function formatLimitText(pKey)
+function formatRange(pMin, pMax, pUnit)
 {
-	let tmpMin = libGeometry.toNumber(pKey.Min);
-	let tmpMax = libGeometry.toNumber(pKey.Max);
-	let tmpUnit = pKey.Unit ? String(pKey.Unit) : '';
+	let tmpMin = libGeometry.toNumber(pMin);
+	let tmpMax = libGeometry.toNumber(pMax);
 	if ((tmpMin !== null) && (tmpMax !== null))
 	{
-		return `${tmpMin} – ${tmpMax}${tmpUnit}`;
+		return `${tmpMin} – ${tmpMax}${pUnit}`;
 	}
 	if (tmpMin !== null)
 	{
-		return `≥ ${tmpMin}${tmpUnit}`;
+		return `≥ ${tmpMin}${pUnit}`;
 	}
 	if (tmpMax !== null)
 	{
-		return `≤ ${tmpMax}${tmpUnit}`;
+		return `≤ ${tmpMax}${pUnit}`;
 	}
 	return '';
+}
+
+/**
+ * Write a key's limits out for people ("≥ 25 cm", "≤ 80 kg", "2 – 4 kg"). A key's own `LimitText` wins. With a
+ * desired label, the desired limits follow the hard ones ("≤ 2 %, desired ≤ 1.5 %").
+ *
+ * @param {Record<string, any>} pKey - The key binding.
+ * @param {string} [pDesiredLabel] - The word that introduces the desired limits; without one they are left out.
+ * @returns {string} The limit text, '' when there are no limits to show.
+ */
+function formatLimitText(pKey, pDesiredLabel)
+{
+	if (typeof pKey.LimitText === 'string')
+	{
+		return pKey.LimitText;
+	}
+	let tmpUnit = pKey.Unit ? String(pKey.Unit) : '';
+	let tmpHard = formatRange(pKey.Min, pKey.Max, tmpUnit);
+	let tmpDesired = ((typeof pDesiredLabel === 'string') && pDesiredLabel.trim()) ? formatRange(pKey.DesiredMin, pKey.DesiredMax, tmpUnit) : '';
+	if (!tmpDesired)
+	{
+		return tmpHard;
+	}
+	tmpDesired = `${pDesiredLabel.trim()} ${tmpDesired}`;
+	return tmpHard ? `${tmpHard}, ${tmpDesired}` : tmpDesired;
 }
 
 /**
@@ -209,7 +235,7 @@ function normalizeKeys(pKeys)
  *
  * @param {Array<Record<string, any>>} pKeys - Normalized key bindings (see normalizeKeys).
  * @param {function(string): any} fResolve - Resolves an address against the form data.
- * @param {Object} [pOptions] - { ActiveKey, Decimals, LabelText: function(RegionKeyState): string }.
+ * @param {Object} [pOptions] - { ActiveKey, Decimals, DesiredLimitLabel, LabelText: function(RegionKeyState): string }.
  * @returns {{ Keys: Array<RegionKeyState>, Regions: Record<string, { Status: string, Active: boolean, Keys: Array<RegionKeyState> }>, Summary: RegionSummary }} The state.
  */
 function buildRegionState(pKeys, fResolve, pOptions)
@@ -245,7 +271,7 @@ function buildRegionState(pKeys, fResolve, pOptions)
 				Value: tmpValue,
 				Display: formatDisplay(tmpValue, tmpDecimals),
 				Status: tmpStatus,
-				LimitText: formatLimitText(tmpBinding),
+				LimitText: formatLimitText(tmpBinding, tmpOptions.DesiredLimitLabel),
 				Min: libGeometry.toNumber(tmpBinding.Min),
 				Max: libGeometry.toNumber(tmpBinding.Max),
 				DesiredMin: libGeometry.toNumber(tmpBinding.DesiredMin),
@@ -333,6 +359,7 @@ module.exports = (
 		evaluateLimits,
 		rollupStatus,
 		formatDisplay,
+		formatRange,
 		formatLimitText,
 		normalizeKeys,
 		buildRegionState,
